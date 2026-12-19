@@ -15,11 +15,9 @@ module Legion
       end
     end
 
-    if defined?(Legion::Data::Local)
-      Legion::Data::Local.register_migrations(
-        name: :extinction,
-        path: File.join(__dir__, 'extinction', 'local_migrations')
-      )
-    end
+    Legion::Data::Local.register_migrations(
+      name: :extinction,
+      path: File.join(__dir__, 'extinction', 'local_migrations')
+    )
   end
 end

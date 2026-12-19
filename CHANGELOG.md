@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.13] - 2026-12-18
+
+### Dependencies
+- Require `legion-logging` 1.5.0 or later for native exception reporting in standalone and hosted use.
+
+### Added
+- Add local text admission checks under EpistemicVigilance for conversational observations, multilingual labels and generated drafts. These use the non-networked Privatecore 0.2.2 scanner and grant no permissions.
+
+### Fixed
+- Connect containment state to the existing local database helper, increment a durable revision on writes and refuse stale overwrites. Preserve the installed integer-only de-escalation guard.
+- Reject malformed local history without logging private fields and report storage failures through the framework. The protocol state helper accepts `level:` and `target_level:` keywords.
+- Restore the previously excluded in-memory SQLite persistence suite with scoped fixtures and the registered migration path.
+
 ## [0.1.12] - 2026-10-29
 ### Fixed
 - Reject negative, fractional, missing, and nonnumeric extinction de-escalation targets without releasing containment or mutating protocol history.

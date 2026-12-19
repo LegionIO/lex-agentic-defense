@@ -2,6 +2,7 @@
 
 require 'legion/extensions/agentic/defense/epistemic_vigilance/version'
 require 'legion/extensions/agentic/defense/epistemic_vigilance/helpers/constants'
+require 'legion/extensions/agentic/defense/epistemic_vigilance/helpers/conversation_boundary'
 require 'legion/extensions/agentic/defense/epistemic_vigilance/helpers/claim'
 require 'legion/extensions/agentic/defense/epistemic_vigilance/helpers/source'
 require 'legion/extensions/agentic/defense/epistemic_vigilance/helpers/vigilance_engine'
@@ -13,6 +14,7 @@ module Legion
     module Agentic
       module Defense
         module EpistemicVigilance
+          extend Legion::Extensions::Agentic::Defense::EpistemicVigilance::Helpers::ConversationBoundary
         end
       end
     end

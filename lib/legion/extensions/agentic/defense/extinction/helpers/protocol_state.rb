@@ -1,6 +1,12 @@
 # frozen_string_literal: true
 
-require 'json'
+require 'monitor'
+require 'time'
+require 'legion/logging'
+require 'legion/data/helper'
+require 'legion/data/local'
+require 'legion/json'
+require 'legion/extensions/agentic/defense/extinction/helpers/levels'
 
 module Legion
   module Extensions
@@ -9,137 +15,202 @@ module Legion
         module Extinction
           module Helpers
             class ProtocolState
+              include Legion::Data::Helper
+              include Legion::JSON::Helper
+
+              class InvalidState < IOError; end
+              class StaleState < IOError; end
+
               MAX_HISTORY = 500
+              ACTIONS = %w[escalate deescalate].freeze
 
-              attr_reader :current_level, :history, :active
+              attr_reader :current_level, :history, :active, :revision
 
-              def initialize
-                @current_level = 0 # 0 = normal operation
+              def initialize(**)
+                @monitor = Monitor.new
+                @current_level = 0
                 @active = false
                 @history = []
+                @revision = 0
+                @durable = local_data_connected?
                 load_from_local
               end
 
-              def escalate(level, authority:, reason:)
-                authority = authority.to_sym if authority.respond_to?(:to_sym)
-                return :invalid_level unless Levels.valid_level?(level)
-                return :already_at_or_above if level <= @current_level
-                return :insufficient_authority unless authority == Levels.required_authority(level)
+              def escalate(level:, authority:, reason:, **)
+                authority = authority.to_sym if authority.is_a?(String)
+                return :invalid_level unless level.is_a?(Integer) && Legion::Extensions::Agentic::Defense::Extinction::Helpers::Levels.valid_level?(level)
 
-                @current_level = level
-                @active = true
-                @history << {
-                  action: :escalate, level: level, authority: authority,
-                  reason: reason, at: Time.now.utc
-                }
-                trim_history
-                save_to_local
-                :escalated
+                @monitor.synchronize do
+                  return :already_at_or_above if level <= @current_level
+                  return :insufficient_authority unless authority == Legion::Extensions::Agentic::Defense::Extinction::Helpers::Levels.required_authority(level)
+
+                  transition(action: :escalate, level: level, authority: authority, reason: reason)
+                end
               end
 
-              def deescalate(target_level, authority:, reason:)
-                authority = authority.to_sym if authority.respond_to?(:to_sym)
-                return :not_active unless @active
-                return :invalid_target unless target_level.is_a?(Integer) && target_level >= 0 && target_level < @current_level
-                return :irreversible unless Levels.reversible?(@current_level)
-                return :insufficient_authority unless authority == Levels.required_authority(@current_level)
+              def deescalate(target_level:, authority:, reason:, **)
+                authority = authority.to_sym if authority.is_a?(String)
 
-                @current_level = target_level
-                @active = target_level.positive?
-                @history << {
-                  action: :deescalate, level: target_level, authority: authority,
-                  reason: reason, at: Time.now.utc
-                }
-                trim_history
-                save_to_local
-                :deescalated
+                @monitor.synchronize do
+                  return :not_active unless @active
+                  return :invalid_target unless target_level.is_a?(Integer) && target_level >= 0 && target_level < @current_level
+                  return :irreversible unless Legion::Extensions::Agentic::Defense::Extinction::Helpers::Levels.reversible?(@current_level)
+                  unless authority == Legion::Extensions::Agentic::Defense::Extinction::Helpers::Levels.required_authority(@current_level)
+                    return :insufficient_authority
+                  end
+
+                  transition(action: :deescalate, level: target_level, authority: authority, reason: reason)
+                end
               end
 
-              def to_h
+              def to_h(**)
                 {
                   current_level: @current_level,
                   active:        @active,
-                  level_info:    @current_level.positive? ? Levels.level_info(@current_level) : nil,
+                  level_info:    @current_level.positive? ? Legion::Extensions::Agentic::Defense::Extinction::Helpers::Levels.level_info(@current_level) : nil,
                   history_size:  @history.size
                 }
               end
 
-              def save_to_local
-                return unless local_persistence_connected?
-
-                payload = {
-                  current_level: @current_level,
-                  active:        @active,
-                  history:       ::JSON.dump(@history.map { |h| h.merge(at: h[:at].to_s) }),
-                  updated_at:    Time.now.utc
-                }
-                db = local_persistence_connection
-
-                # Atomic upsert — avoids check-then-act race condition
-                existing = db[:extinction_state].where(id: 1).update(payload)
-                db[:extinction_state].insert(id: 1, **payload) if existing.zero?
-                true
-              rescue StandardError => e
-                log.error("lex-extinction: save_to_local failed: #{e.message}")
-                raise if @current_level >= 4
-
-                false
+              def save_to_local(**)
+                @monitor.synchronize { persist_snapshot }
               end
 
               private
+
+              def transition(action:, level:, authority:, reason:)
+                original = [@current_level, @active, @history]
+                @current_level = level
+                @active = level.positive?
+                @history += [{ action: action, level: level, authority: authority, reason: reason, at: Time.now.utc }]
+                trim_history
+                attempted = @history
+                committed = save_to_local != false
+                return :persistence_failed unless committed
+
+                action == :escalate ? :escalated : :deescalated
+              ensure
+                # A stale write reloads the newer history. Preserve that state.
+                @current_level, @active, @history = original if !committed && @history.equal?(attempted)
+              end
+
+              def persist_snapshot
+                return @durable ? false : nil unless local_data_connected?
+
+                @durable = true
+                payload = {
+                  current_level: @current_level,
+                  active:        @active,
+                  history:       json_dump(@history.map { |h| h.merge(at: h[:at].iso8601(6)) }),
+                  revision:      @revision + 1,
+                  updated_at:    Time.now.utc
+                }
+                database = local_data_connection || raise(IOError, 'Local containment store disconnected')
+                write_snapshot(db: database, payload: payload)
+                @revision = payload[:revision]
+                @persisted_level = @current_level
+                true
+              rescue Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::StaleState,
+                     Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::InvalidState => e
+                load_from_local if e.is_a?(Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::StaleState)
+                raise e
+              rescue Sequel::Error, IOError => e
+                raise if @current_level >= 4
+
+                report = IOError.new('Local containment write failed')
+                report.set_backtrace(Array(e.backtrace_locations).map do |frame|
+                  "#{File.basename(frame.path)}:#{frame.lineno}:in '#{frame.base_label}'"
+                end)
+                handle_exception(report, level: :error, operation: :save_to_local, error_type: e.class.name)
+                false
+              end
 
               def trim_history
                 @history = @history.last(MAX_HISTORY) if @history.size > MAX_HISTORY
               end
 
               def load_from_local
-                return unless local_persistence_connected?
+                return unless local_data_connected?
 
-                row = local_persistence_connection[:extinction_state].where(id: 1).first
+                database = local_data_connection || raise(IOError, 'Local containment store disconnected')
+                row = local_snapshot(db: database)
                 return unless row
 
-                db_level = row[:current_level].to_i
-                @current_level = db_level
-                @active = [true, 1].include?(row[:active])
-                @history = parse_history(row[:history])
+                history = parse_history(row[:history])
+                @revision = row[:revision]
+                @current_level = @persisted_level = row[:current_level]
+                @active = @current_level.positive?
+                @history = history
                 true
-              rescue StandardError => e
-                log.error("lex-extinction: load_from_local failed: #{e.message}")
-                false
+              end
+
+              # Raw values avoid SQLite's boolean conversion on damaged rows.
+              def local_snapshot(db:)
+                rows = db[:extinction_state].select(:id, :history, Sequel.lit('+current_level').as(:current_level),
+                                                    Sequel.lit('+active').as(:active), Sequel.lit('+revision').as(:revision)).limit(2).all
+                return if rows.empty?
+
+                row = rows.first
+                valid = rows.one? && row[:id] == 1 && row[:revision].is_a?(Integer) && row[:revision] >= 0 &&
+                        row[:current_level].is_a?(Integer) && row[:current_level].between?(0, 4) &&
+                        row[:active].eql?(row[:current_level].positive? ? 1 : 0)
+                raise Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::InvalidState, 'invalid local containment state' unless valid
+
+                row
+              end
+
+              # The row belongs to this installation. A stale process must not
+              # lower a newer restriction or miss a restrict-then-lift cycle.
+              def write_snapshot(db:, payload:)
+                db.transaction(mode: :immediate, savepoint: true) do
+                  previous = local_snapshot(db: db)
+                  unless previous&.fetch(:current_level) == @persisted_level && (previous.nil? || previous[:revision] == @revision)
+                    raise Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::StaleState, 'local containment state changed'
+                  end
+
+                  saved = if previous
+                            db[:extinction_state].where(id: 1, revision: @revision).update(payload)
+                          else
+                            db[:extinction_state].insert(id: 1, **payload)
+                          end
+                  unless saved == 1
+                    raise Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::InvalidState,
+                          'local containment write not acknowledged'
+                  end
+                end
               end
 
               def parse_history(raw)
-                return [] if raw.nil? || raw.empty?
-
-                parsed = ::JSON.parse(raw, symbolize_names: true)
-                parsed.map do |h|
-                  h.merge(
-                    action:    h[:action].to_sym,
-                    authority: h[:authority].to_sym,
-                    at:        Time.parse(h[:at].to_s)
-                  )
+                return [] if raw.nil? || raw == ''
+                unless raw.is_a?(String)
+                  raise Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::InvalidState,
+                        'invalid local containment history'
                 end
-              rescue StandardError => e
-                log.error("lex-extinction: parse_history failed: #{e.message}")
-                []
+
+                parsed = json_load(raw)
+                unless parsed.is_a?(Array)
+                  raise Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::InvalidState,
+                        'invalid local containment history'
+                end
+
+                parsed.map do |entry|
+                  valid = entry.is_a?(Hash) && ACTIONS.include?(entry[:action]) &&
+                          entry[:authority].is_a?(String) && entry[:at].is_a?(String)
+                  raise Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::InvalidState, 'invalid local containment record' unless valid
+
+                  entry.merge(action: entry[:action].to_sym, authority: entry[:authority].to_sym, at: history_time(entry[:at]))
+                end
+              rescue Legion::JSON::ParseError => e
+                raise Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::InvalidState, 'invalid local containment history', e.backtrace,
+                      cause: nil
               end
 
-              def local_persistence_connected?
-                local_data_connected?
-              rescue NoMethodError => e
-                log.debug("lex-extinction: local persistence availability unavailable: #{e.message}")
-                false
-              end
-
-              def local_persistence_connection
-                local_data_connection
-              rescue NoMethodError => e
-                log.debug("lex-extinction: local persistence connection unavailable: #{e.message}")
-                raise
-              end
-
-              def log
-                Legion::Logging
+              # Both the previous Time#to_s format and ISO 8601 timestamps are valid.
+              def history_time(value)
+                Time.parse(value)
+              rescue ArgumentError => e
+                raise Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::InvalidState, 'invalid local containment timestamp',
+                      e.backtrace, cause: nil
               end
             end
           end

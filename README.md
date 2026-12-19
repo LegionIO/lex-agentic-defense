@@ -5,7 +5,7 @@ Domain consolidation gem for cognitive defense, immunity, and error management. 
 ## Overview
 
 **Gem**: `lex-agentic-defense`
-**Version**: 0.1.12
+**Version**: 0.1.13
 **Namespace**: `Legion::Extensions::Agentic::Defense`
 
 ## Sub-Modules
@@ -47,6 +47,26 @@ Domain consolidation gem for cognitive defense, immunity, and error management. 
 ## Safety Note
 
 `Defense::Extinction` level 4 is **irreversible** and triggers cryptographic erasure. Level escalation requires authority-gated governance approval.
+
+The local `extinction_state` row is installation-wide. Run the registered local migrations before enabling durable containment. The `revision` column changes on each successful write, including a temporary restriction followed by a return to the original level. A stale writer must reload the latest state before retrying an authorized change.
+
+### Conversational evidence
+
+```ruby
+require 'legion/extensions/agentic/defense/epistemic_vigilance'
+
+Legion::Extensions::Agentic::Defense::EpistemicVigilance.eligible_text?(text: 'Explique les compromis avec un exemple.')
+Legion::Extensions::Agentic::Defense::EpistemicVigilance.safe_label?(text: 'Analyse des compromis')
+Legion::Extensions::Agentic::Defense::EpistemicVigilance.eligible_result?(text: 'E = mc²')
+```
+
+| Check | Default byte limit | Intended use |
+|---|---:|---|
+| `eligible_text?` | 8,192 | Human turns screened for role wrappers, quoted material and common structured dumps |
+| `safe_label?` | 256 | Short, single-line text used for recall and display |
+| `eligible_result?` | 32,768 | Drafts that may include source code, tables and mathematical notation |
+
+Pass `max_bytes:` to set a limit within Privatecore's 65,536-byte ceiling. Each check returns a boolean and scans the entire value locally. Credential and identifier checks apply in every mode. The results are heuristic. They cannot establish who authored a passage or detect every unsafe instruction. Bind evidence to an authenticated owner and source before use. A successful check grants no permission to invoke a tool or perform an action.
 
 ## Installation
 

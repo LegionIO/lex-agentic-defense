@@ -6,55 +6,105 @@ require 'sequel/extensions/migration'
 require 'legion/extensions/agentic/defense/extinction/helpers/levels'
 require 'legion/extensions/agentic/defense/extinction/helpers/protocol_state'
 
-MIGRATIONS_PATH = File.expand_path(
-  '../lib/legion/extensions/extinction/local_migrations',
-  __dir__
-).freeze
-
-# Minimal stub for Legion::Data::Local used only within this spec file.
-module Legion
-  module Data
-    module Local
-      class << self
-        attr_accessor :_connection, :_connected # rubocop:disable ThreadSafety/ClassAndModuleAttributes
-
-        def connection
-          _connection
-        end
-
-        def connected?
-          _connected == true
-        end
-
-        def reset_test!
-          self._connection = nil
-          self._connected = false
-        end
-      end
-    end
-  end
-end
-
 RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState do
   let(:db) do
     conn = Sequel.sqlite
-    Sequel::TimestampMigrator.new(conn, MIGRATIONS_PATH).run
+    path = Legion::Data::Local.registered_migrations.fetch(:extinction)
+    Sequel::TimestampMigrator.new(conn, path).run
     conn
   end
 
   before do
-    Legion::Data::Local._connection = db
-    Legion::Data::Local._connected = true
+    allow(Legion::Data::Local).to receive_messages(connection: db, connected?: true)
   end
 
-  after do
-    Legion::Data::Local.reset_test!
+  after { db.disconnect }
+
+  describe 'durable containment revision' do
+    it 'rejects malformed history without disclosing stored values or overwriting the record' do
+      row = db[:extinction_state]
+      row.insert(id: 1, current_level: 2, active: true, history: '[]', revision: 3)
+      invalid_date = Legion::JSON.dump([{ action: 'escalate', authority: 'governance_council', at: 'private fixture' }])
+      ['private fixture', '{}', '[null]', invalid_date].each do |history|
+        row.update(history: history)
+        expect { described_class.new }.to raise_error(Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::InvalidState) do |error|
+          expect(error.message).not_to include('private fixture')
+          expect(error.cause).to be_nil
+        end
+        expect(row.first).to include(history: history, current_level: 2, revision: 3)
+      end
+    end
+
+    it 'records a temporary restriction even when the final level matches the starting level' do
+      state = described_class.new
+      expect(state.revision).to eq(0)
+      state.escalate(level: 1, authority: :governance_council, reason: 'fixture')
+      expect(db[:extinction_state].first).to include(revision: 1, current_level: 1, active: true)
+      state.deescalate(target_level: 0, authority: :governance_council, reason: 'resolved')
+      expect(described_class.new.revision).to eq(2)
+      expect(db[:extinction_state].first).to include(revision: 2, current_level: 0, active: false)
+    end
+
+    it 'rejects a stale writer even when a restriction was raised and lifted between reads' do
+      state = described_class.new
+      state.save_to_local
+      stale = described_class.new
+      state.escalate(level: 1, authority: :governance_council, reason: 'fixture')
+      state.deescalate(target_level: 0, authority: :governance_council, reason: 'resolved')
+      expect { stale.save_to_local }.to raise_error(Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::StaleState)
+      expect(stale.revision).to eq(state.revision)
+      expect(stale.history.size).to eq(2)
+    end
+
+    it 'does not report a lifted restriction or retain an uncommitted change on a failed write' do
+      state = described_class.new
+      state.escalate(level: 1, authority: :governance_council, reason: 'fixture')
+      db.run('PRAGMA query_only=ON')
+      expect(state.deescalate(target_level: 0, authority: :governance_council, reason: 'resolved')).to eq(:persistence_failed)
+      expect(state.to_h).to include(current_level: 1, active: true, history_size: 1)
+      expect(state.revision).to eq(1)
+      expect(described_class.new.current_level).to eq(1)
+    end
+
+    it 'stops accepting memory-only changes if the database disconnects after startup' do
+      state = described_class.new
+      allow(Legion::Data::Local).to receive(:connected?).and_return(false)
+      expect(state.escalate(level: 1, authority: :governance_council, reason: 'fixture')).to eq(:persistence_failed)
+      expect(state.to_h).to include(current_level: 0, active: false, history_size: 0)
+    end
+
+    it 'refuses a write when the database reports no affected rows' do
+      state = described_class.new
+      state.save_to_local
+      db.run('CREATE TRIGGER skip_update BEFORE UPDATE ON extinction_state BEGIN SELECT RAISE(IGNORE); END')
+      expect do
+        state.escalate(level: 1, authority: :governance_council, reason: 'fixture')
+      end.to raise_error(Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::InvalidState)
+      expect(state.current_level).to eq(0)
+      expect(state.history).to be_empty
+      expect(state.revision).to eq(1)
+    end
+
+    it 'refuses to overwrite a stronger level recorded by another process' do
+      stale = described_class.new
+      db[:extinction_state].insert(id: 1, current_level: 4, active: true, history: '[]', revision: 7)
+      expect { stale.save_to_local }.to raise_error(Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::StaleState)
+      expect(stale.current_level).to eq(4)
+      expect(db[:extinction_state].first).to include(revision: 7, current_level: 4)
+    end
+
+    it 'does not treat a corrupted or inconsistent row as level zero' do
+      db[:extinction_state].insert(id: 1, current_level: 2, active: false, history: '[]')
+      expect { described_class.new }.to raise_error(Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::InvalidState)
+      db[:extinction_state].where(id: 1).update(active: true, revision: -1)
+      expect { described_class.new }.to raise_error(Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::InvalidState)
+    end
   end
 
   describe 'save and load round-trip' do
     it 'persists current_level via save_to_local and restores it on a new instance' do
       state = described_class.new
-      state.escalate(1, authority: :governance_council, reason: 'test threat')
+      state.escalate(level: 1, authority: :governance_council, reason: 'test threat')
       state.save_to_local
 
       restored = described_class.new
@@ -63,7 +113,7 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Helpers::Protoc
 
     it 'persists active flag' do
       state = described_class.new
-      state.escalate(1, authority: :governance_council, reason: 'threat')
+      state.escalate(level: 1, authority: :governance_council, reason: 'threat')
       state.save_to_local
 
       restored = described_class.new
@@ -72,7 +122,7 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Helpers::Protoc
 
     it 'persists history entries' do
       state = described_class.new
-      state.escalate(1, authority: :governance_council, reason: 'threat')
+      state.escalate(level: 1, authority: :governance_council, reason: 'threat')
       state.save_to_local
 
       restored = described_class.new
@@ -84,7 +134,7 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Helpers::Protoc
 
     it 'restores history :at as a Time object' do
       state = described_class.new
-      state.escalate(1, authority: :governance_council, reason: 'threat')
+      state.escalate(level: 1, authority: :governance_council, reason: 'threat')
       state.save_to_local
 
       restored = described_class.new
@@ -103,10 +153,10 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Helpers::Protoc
 
     it 'updates the existing row on a second save rather than inserting a duplicate' do
       state = described_class.new
-      state.escalate(1, authority: :governance_council, reason: 'first')
+      state.escalate(level: 1, authority: :governance_council, reason: 'first')
       state.save_to_local
 
-      state.escalate(2, authority: :governance_council, reason: 'second')
+      state.escalate(level: 2, authority: :governance_council, reason: 'second')
       state.save_to_local
 
       expect(db[:extinction_state].count).to eq(1)
@@ -141,11 +191,11 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Helpers::Protoc
       )
 
       state = described_class.new
-      result = state.deescalate(0, authority: :physical_keyholders, reason: 'trying to escape')
+      result = state.deescalate(target_level: 0, authority: :physical_keyholders, reason: 'trying to escape')
       expect(result).to eq(:irreversible)
     end
 
-    it 'uses max(db_level, in-memory level) so a fresh instance never drops below DB level' do
+    it 'restores the persisted level on a fresh instance' do
       db[:extinction_state].insert(
         id:            1,
         current_level: 3,
@@ -155,15 +205,13 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Helpers::Protoc
       )
 
       state = described_class.new
-      # In-memory starts at 0, DB has 3, so max(3, 0) = 3
       expect(state.current_level).to eq(3)
     end
   end
 
   describe 'graceful no-op when Local is not connected' do
     before do
-      Legion::Data::Local._connected = false
-      Legion::Data::Local._connection = nil
+      allow(Legion::Data::Local).to receive_messages(connection: nil, connected?: false)
     end
 
     it 'initializes normally when Local is disconnected' do
@@ -180,7 +228,7 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Helpers::Protoc
 
     it 'does not mutate state during save_to_local when disconnected' do
       state = described_class.new
-      state.escalate(1, authority: :governance_council, reason: 'test')
+      state.escalate(level: 1, authority: :governance_council, reason: 'test')
       state.save_to_local
       expect(state.current_level).to eq(1)
     end

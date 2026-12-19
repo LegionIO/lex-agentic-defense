@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+require 'legion/extensions/agentic/defense/extinction/helpers/levels'
+require 'legion/extensions/agentic/defense/extinction/helpers/protocol_state'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,15 +11,18 @@ module Legion
         module Extinction
           module Runners
             module Extinction
+              include Legion::Logging::Helper
+
+              # Standalone runner hosts do not load the optional LegionIO host.
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               def escalate(level:, authority:, reason:, **)
-                result = protocol_state.escalate(level, authority: authority, reason: reason)
+                result = protocol_state.escalate(level: level, authority: authority, reason: reason)
                 case result
                 when :escalated
-                  info = Helpers::Levels.level_info(level)
-                  log.warn("[extinction] ESCALATED: level=#{level} name=#{info[:name]} authority=#{authority} reason=#{reason}")
+                  info = Legion::Extensions::Agentic::Defense::Extinction::Helpers::Levels.level_info(level)
+                  log.warn("[extinction] ESCALATED: level=#{level} name=#{info[:name]} authority=#{authority}")
                   enforce_escalation_effects(level)
                   emit_escalation_event(level, authority, reason)
                   { escalated: true, level: level, info: info }
@@ -26,10 +33,10 @@ module Legion
               end
 
               def deescalate(authority:, reason:, target_level: 0, **)
-                result = protocol_state.deescalate(target_level, authority: authority, reason: reason)
+                result = protocol_state.deescalate(target_level: target_level, authority: authority, reason: reason)
                 case result
                 when :deescalated
-                  log.info("[extinction] de-escalated: target=#{target_level} authority=#{authority} reason=#{reason}")
+                  log.info("[extinction] de-escalated: target=#{target_level} authority=#{authority}")
                   { deescalated: true, level: target_level }
                 else
                   log.debug("[extinction] de-escalation denied: target=#{target_level} reason=#{result}")
@@ -58,12 +65,12 @@ module Legion
               end
 
               def check_reversibility(level:, **)
-                reversible = Helpers::Levels.reversible?(level)
+                reversible = Legion::Extensions::Agentic::Defense::Extinction::Helpers::Levels.reversible?(level)
                 log.debug("[extinction] reversibility: level=#{level} reversible=#{reversible}")
                 {
                   level:      level,
                   reversible: reversible,
-                  authority:  Helpers::Levels.required_authority(level)
+                  authority:  Legion::Extensions::Agentic::Defense::Extinction::Helpers::Levels.required_authority(level)
                 }
               end
 
@@ -127,7 +134,7 @@ module Legion
               def emit_escalation_event(level, authority, reason)
                 return unless defined?(Legion::Events)
 
-                info = Helpers::Levels.level_info(level)
+                info = Legion::Extensions::Agentic::Defense::Extinction::Helpers::Levels.level_info(level)
                 Legion::Events.emit("extinction.#{info[:name]}", {
                                       level: level, authority: authority, reason: reason, at: Time.now.utc
                                     })
@@ -147,7 +154,7 @@ module Legion
               end
 
               def protocol_state
-                @protocol_state ||= Helpers::ProtocolState.new
+                @protocol_state ||= Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState.new
               end
             end
           end
