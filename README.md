@@ -38,7 +38,7 @@ Domain consolidation gem for cognitive defense, immunity, and error management. 
 - `Defense::EpistemicVigilance::Actor::Update` — every 300s, updates vigilance baseline
 - `Defense::ErrorMonitoring::Actor::Tick` — every 15s, runs error monitoring tick
 - `Defense::Erosion::Actor::Weather` — every 600s, weathers belief formations
-- `Defense::Extinction::Actor::ProtocolMonitor` — every 300s, monitors containment protocol state
+- `Defense::Extinction::Actor::ProtocolMonitor` — every 300s by default, monitors containment protocol state
 - `Defense::ImmuneResponse::Actor::Decay` — every 300s, decays immune responses
 - `Defense::Immunology::Actor::Decay` — every 300s, decays immunological resistance
 - `Defense::Phantom::Actor::Decay` — every 300s, decays phantom states
@@ -66,7 +66,39 @@ Legion::Extensions::Agentic::Defense::EpistemicVigilance.eligible_result?(text: 
 | `safe_label?` | 256 | Short, single-line text used for recall and display |
 | `eligible_result?` | 32,768 | Drafts that may include source code, tables and mathematical notation |
 
-Pass `max_bytes:` to set a limit within Privatecore's 65,536-byte ceiling. Each check returns a boolean and scans the entire value locally. Credential and identifier checks apply in every mode. The results are heuristic. They cannot establish who authored a passage or detect every unsafe instruction. Bind evidence to an authenticated owner and source before use. A successful check grants no permission to invoke a tool or perform an action.
+Each check returns a boolean and scans the entire value locally. Credential and identifier checks apply in every mode. The results are heuristic. They cannot establish who authored a passage or detect every unsafe instruction. Bind evidence to an authenticated owner and source before use. A successful check grants no permission to invoke a tool or perform an action.
+
+## Settings
+
+Standalone and hosted calls read `extensions.agentic.defense`. Partial settings inherit the defaults in [settings.rb](lib/legion/extensions/agentic/defense/settings.rb). This example shows the defaults.
+
+```json
+{
+  "extensions": {
+    "agentic": {
+      "defense": {
+        "conversation_boundary": {
+          "text_bytes": 8192,
+          "result_bytes": 32768,
+          "label_bytes": 256,
+          "max_structured_rows": 1
+        },
+        "extinction": {
+          "history_limit": 500,
+          "stale_after_seconds": 86400,
+          "monitor_interval_seconds": 300
+        }
+      }
+    }
+  }
+}
+```
+
+Conversation byte settings accept positive integers up to their defaults. At the default, callers retain their explicit `max_bytes:` budgets, including 320-byte preference labels. Lowering a setting caps explicit budgets too. Privatecore always enforces its own configured limit and 65,536-byte ceiling. Set `max_structured_rows` to zero to reject even one key-value or tabular row in a human turn. Invalid conversation settings reject the text.
+
+The containment monitor checks for stale escalation after 86,400 seconds by default. Set `stale_after_seconds` to 1–86,400 and `monitor_interval_seconds` to 1–300 to alert or check sooner. The alert threshold is read at each check and the interval when the actor is scheduled. The event still reports elapsed hours.
+
+`history_limit` accepts 3–500 records. Three records preserve the latest escalation even after stepping down from level 3 to 2 to 1. The protocol validates an entire stored snapshot on load and trims history on the next authorized transition. Invalid containment settings use the corresponding defaults. No setting changes escalation authority, reversibility or the stored revision format.
 
 ## Installation
 

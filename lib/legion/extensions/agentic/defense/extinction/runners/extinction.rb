@@ -2,6 +2,7 @@
 
 require 'legion/logging'
 require 'legion/extensions/agentic/defense/extinction/helpers/levels'
+require 'legion/extensions/agentic/defense/extinction/helpers/protocol_policy'
 require 'legion/extensions/agentic/defense/extinction/helpers/protocol_state'
 
 module Legion
@@ -74,8 +75,6 @@ module Legion
                 }
               end
 
-              STALE_ESCALATION_THRESHOLD = 86_400
-
               private
 
               def enforce_escalation_effects(level)
@@ -142,14 +141,18 @@ module Legion
 
               def detect_stale_escalation(level)
                 last_escalation = protocol_state.history.reverse.find { |h| h[:action] == :escalate }
-                return unless last_escalation && (Time.now.utc - last_escalation[:at]) > STALE_ESCALATION_THRESHOLD
+                return unless last_escalation
 
-                log.warn("[extinction] STALE: level=#{level} has been active > 24 hours")
+                threshold = Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolPolicy.current[:stale_after_seconds]
+                elapsed = Time.now.utc - last_escalation[:at]
+                return unless elapsed > threshold
+
+                log.warn("[extinction] STALE: level=#{level} has been active > #{threshold} seconds")
                 return unless defined?(Legion::Events)
 
                 Legion::Events.emit('extinction.stale_escalation', {
                                       level: level, since: last_escalation[:at],
-                                      hours: ((Time.now.utc - last_escalation[:at]) / 3600).round(1)
+                                      hours: (elapsed / 3600).round(1)
                                     })
               end
 

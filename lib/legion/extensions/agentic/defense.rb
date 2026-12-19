@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/defense/settings'
 require_relative 'defense/version'
 require_relative 'defense/immune_response'
 require_relative 'defense/immunology'

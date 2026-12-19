@@ -21,6 +21,39 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Helpers::Protoc
   after { db.disconnect }
 
   describe 'durable containment revision' do
+    it 'loads the full snapshot and applies a reduced history limit on the next authorized transition' do
+      state = described_class.new
+      state.escalate(level: 1, authority: :governance_council, reason: 'one')
+      state.escalate(level: 2, authority: :governance_council, reason: 'two')
+      state.escalate(level: 3, authority: :council_plus_executive, reason: 'three')
+      state.deescalate(target_level: 2, authority: :council_plus_executive, reason: 'partial')
+      saved = db[:extinction_state].first
+
+      Legion::Settings.with_overlay(extensions: { agentic: { defense: { extinction: { history_limit: 3 } } } }) do
+        restored = described_class.new
+        expect(restored.history.size).to eq(4)
+        expect(restored.deescalate(target_level: 1, authority: :unknown, reason: 'denied')).to eq(:insufficient_authority)
+        expect(db[:extinction_state].first).to eq(saved)
+        expect(restored.deescalate(target_level: 1, authority: :governance_council, reason: 'partial')).to eq(:deescalated)
+      end
+
+      current = described_class.new
+      expect(current.history.map { |entry| entry[:level] }).to eq([3, 2, 1])
+      expect(current.history.first[:action]).to eq(:escalate)
+      expect(current.revision).to eq(5)
+      expect(current.to_h).to include(current_level: 1, active: true, history_size: 3)
+    end
+
+    it 'validates older history even beyond the configured retention limit' do
+      valid = { action: 'escalate', authority: 'governance_council', at: Time.now.utc.iso8601 }
+      history = Legion::JSON.dump([nil, valid, valid, valid])
+      db[:extinction_state].insert(id: 1, current_level: 2, active: true, history: history, revision: 4)
+      Legion::Settings.with_overlay(extensions: { agentic: { defense: { extinction: { history_limit: 3 } } } }) do
+        expect { described_class.new }.to raise_error(Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::InvalidState)
+      end
+      expect(db[:extinction_state].first).to include(history: history, revision: 4, current_level: 2)
+    end
+
     it 'rejects malformed history without disclosing stored values or overwriting the record' do
       row = db[:extinction_state]
       row.insert(id: 1, current_level: 2, active: true, history: '[]', revision: 3)

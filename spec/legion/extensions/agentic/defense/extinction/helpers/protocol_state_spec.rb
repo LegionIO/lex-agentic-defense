@@ -154,11 +154,23 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Helpers::Protoc
         state.escalate(level: 1, authority: :governance_council, reason: 'test')
       end
 
-      it 'trims history beyond MAX_HISTORY' do
-        s = described_class.new
-        s.instance_variable_set(:@history, Array.new(510) { { action: :escalate, at: Time.now } })
-        s.send(:trim_history)
-        expect(s.history.size).to eq(500)
+      it 'retains the latest 500 transitions by default' do
+        251.times do |index|
+          state.escalate(level: 1, authority: :governance_council, reason: index.to_s)
+          state.deescalate(target_level: 0, authority: :governance_council, reason: 'resolved')
+        end
+        expect(state.history.size).to eq(500)
+        expect(state.history.first[:reason]).to eq('1')
+      end
+
+      it 'keeps containment available when retention settings are malformed or unsafe' do
+        [nil, [], { history_limit: 1 }, { history_limit: -1 }, { history_limit: 501 }, { history_limit: '5' }].each do |invalid|
+          Legion::Settings.with_overlay(extensions: { agentic: { defense: { extinction: invalid } } }) do
+            expect(state.escalate(level: 1, authority: :governance_council, reason: 'test')).to eq(:escalated)
+            expect(state.deescalate(target_level: 0, authority: :governance_council, reason: 'test')).to eq(:deescalated)
+          end
+        end
+        expect(state.history.size).to eq(12)
       end
     end
   end

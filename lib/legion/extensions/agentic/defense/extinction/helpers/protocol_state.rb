@@ -7,6 +7,7 @@ require 'legion/data/helper'
 require 'legion/data/local'
 require 'legion/json'
 require 'legion/extensions/agentic/defense/extinction/helpers/levels'
+require 'legion/extensions/agentic/defense/extinction/helpers/protocol_policy'
 
 module Legion
   module Extensions
@@ -21,7 +22,6 @@ module Legion
               class InvalidState < IOError; end
               class StaleState < IOError; end
 
-              MAX_HISTORY = 500
               ACTIONS = %w[escalate deescalate].freeze
 
               attr_reader :current_level, :history, :active, :revision
@@ -80,11 +80,12 @@ module Legion
 
               def transition(action:, level:, authority:, reason:)
                 original = [@current_level, @active, @history]
+                limit = Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolPolicy.current[:history_limit]
+                record = { action: action, level: level, authority: authority, reason: reason, at: Time.now.utc }
+                attempted = (@history + [record]).last(limit)
                 @current_level = level
                 @active = level.positive?
-                @history += [{ action: action, level: level, authority: authority, reason: reason, at: Time.now.utc }]
-                trim_history
-                attempted = @history
+                @history = attempted
                 committed = save_to_local != false
                 return :persistence_failed unless committed
 
@@ -123,10 +124,6 @@ module Legion
                 end)
                 handle_exception(report, level: :error, operation: :save_to_local, error_type: e.class.name)
                 false
-              end
-
-              def trim_history
-                @history = @history.last(MAX_HISTORY) if @history.size > MAX_HISTORY
               end
 
               def load_from_local

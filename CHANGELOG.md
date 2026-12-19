@@ -4,9 +4,12 @@
 
 ### Dependencies
 - Require `legion-logging` 1.5.0 or later for native exception reporting in standalone and hosted use.
+- Require `legion-settings` 1.4.5 or later for nested Defense settings and merging partial configuration with extension defaults.
 
 ### Added
 - Add local text admission checks under EpistemicVigilance for conversational observations, multilingual labels and generated drafts. These use the non-networked Privatecore 0.2.2 scanner and grant no permissions.
+- Read `extensions.agentic.defense.conversation_boundary` to tighten text, draft and label budgets and the structured-row limit. Keep existing caller budgets at the defaults.
+- Configure containment history retention, stale-alert delay and monitor interval under `extensions.agentic.defense.extinction`. Preserve existing snapshot validation and authority checks.
 
 ### Fixed
 - Connect containment state to the existing local database helper, increment a durable revision on writes and refuse stale overwrites. Preserve the installed integer-only de-escalation guard.

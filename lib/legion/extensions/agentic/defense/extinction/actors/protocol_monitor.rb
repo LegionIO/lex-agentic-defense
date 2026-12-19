@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'legion/extensions/actors/every'
+require 'legion/extensions/agentic/defense/extinction/helpers/protocol_policy'
 
 module Legion
   module Extensions
@@ -18,7 +19,7 @@ module Legion
               end
 
               def time
-                300
+                Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolPolicy.current[:monitor_interval_seconds]
               end
 
               def run_now?

@@ -5,6 +5,60 @@ require 'legion/extensions/agentic/defense/epistemic_vigilance'
 RSpec.describe Legion::Extensions::Agentic::Defense::EpistemicVigilance do
   let(:guards) { %i[eligible_text? eligible_result? safe_label?] }
 
+  def with_boundary(policy:, &)
+    Legion::Settings.with_overlay({ extensions: { agentic: { defense: { conversation_boundary: policy } } } }, &)
+  end
+
+  it 'keeps the original default budgets and the explicit preference-label contract' do
+    expect(Legion::Extensions::Agentic::Defense.default_settings[:conversation_boundary]).to eq(
+      text_bytes: 8192, result_bytes: 32_768, label_bytes: 256, max_structured_rows: 1
+    )
+    expect(described_class.eligible_text?(text: 'x' * 8192)).to be(true)
+    expect(described_class.eligible_result?(text: 'x' * 32_768)).to be(true)
+    expect(described_class.safe_label?(text: 'x' * 256)).to be(true)
+    expect(described_class.safe_label?(text: 'x' * 257)).to be(false)
+    expect(described_class.safe_label?(text: 'x' * 320, max_bytes: 320)).to be(true)
+    expect(described_class.safe_label?(text: 'x' * 321, max_bytes: 320)).to be(false)
+    guards.each { |guard| expect(described_class.public_send(guard, text: 'ok', max_bytes: nil)).to be(false) }
+  end
+
+  it 'reads live per-mode limits and enforces smaller caller and Privatecore budgets' do
+    with_boundary(policy: { text_bytes: 6, result_bytes: 8, label_bytes: 3 }) do
+      expect(described_class.eligible_text?(text: '文本')).to be(true)
+      expect(described_class.eligible_text?(text: '文本!', max_bytes: 8192)).to be(false)
+      expect(described_class.eligible_result?(text: '文本!!')).to be(true)
+      expect(described_class.eligible_result?(text: '文本!!!', max_bytes: 32_768)).to be(false)
+      expect(described_class.safe_label?(text: '文')).to be(true)
+      expect(described_class.safe_label?(text: '文本', max_bytes: 320)).to be(false)
+      expect(described_class.safe_label?(text: "\u337F")).to be(false)
+      guards.each { |guard| expect(described_class.public_send(guard, text: '文', max_bytes: 2)).to be(false) }
+      Legion::Settings.with_overlay(extensions: { privatecore: { private_text: { max_bytes: 2 } } }) do
+        guards.each { |guard| expect(described_class.public_send(guard, text: '文')).to be(false) }
+      end
+    end
+    expect(described_class.safe_label?(text: '文本')).to be(true)
+  end
+
+  it 'can reject single structured rows without changing the draft or credential checks' do
+    expect(described_class.eligible_text?(text: 'mode=short')).to be(true)
+    with_boundary(policy: { max_structured_rows: 0 }.freeze) do
+      expect(described_class.eligible_text?(text: 'mode=short')).to be(false)
+      expect(described_class.eligible_text?(text: 'one,two,three')).to be(false)
+      expect(described_class.eligible_text?(text: 'plain prose')).to be(true)
+      expect(described_class.eligible_result?(text: 'mode=short')).to be(true)
+      guards.each { |guard| expect(described_class.public_send(guard, text: 'password=fixture')).to be(false) }
+    end
+  end
+
+  it 'rejects malformed or weaker policy without admitting text through explicit limits' do
+    [false, nil, [], { text_bytes: 8193 }, { text_bytes: '10' }, { result_bytes: 32_769 }, { label_bytes: 257 },
+     { label_bytes: 0 }, { result_bytes: 3.5 }, { max_structured_rows: 2 }, { max_structured_rows: -1 }].each do |invalid|
+      with_boundary(policy: invalid) do
+        guards.each { |guard| expect(described_class.public_send(guard, text: 'ok', max_bytes: 30)).to be(false) }
+      end
+    end
+  end
+
   it 'admits genuine input without a language, topic or preference vocabulary' do
     ['Me interesan la astrofísica y los pulpos.', '今日は地図を描こう。', 'اشرح أفكارك بالأمثلة.',
      "I’m working on C++ and O(n²).\nCan we explore the trade-offs?", 'Un projet de jardin partagé 🌱',

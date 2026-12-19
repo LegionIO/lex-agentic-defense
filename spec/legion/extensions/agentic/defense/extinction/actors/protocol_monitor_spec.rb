@@ -25,6 +25,16 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Actor::Protocol
 
   describe '#time' do
     it { expect(actor.time).to eq 300 }
+
+    it 'uses the configured interval and keeps the default for unsafe values' do
+      [15, 0, -1, 3.5, '30', 301].each do |interval|
+        policy = { monitor_interval_seconds: interval }
+        Legion::Settings.with_overlay(extensions: { agentic: { defense: { extinction: policy } } }) do
+          expect(actor.time).to eq(interval == 15 ? 15 : 300)
+        end
+      end
+      expect(actor.time).to eq(300)
+    end
   end
 
   describe '#run_now?' do
