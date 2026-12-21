@@ -40,8 +40,8 @@ Domain consolidation gem for cognitive defense, immunity, and error management. 
 - `Defense::Erosion::Actor::Weather` — every 600s, weathers belief formations
 - `Defense::Extinction::Actor::ProtocolMonitor` — every 300s by default, monitors containment protocol state
 - `Defense::ImmuneResponse::Actor::Decay` — every 300s, decays immune responses
-- `Defense::Immunology::Actor::Decay` — every 300s, decays immunological resistance
-- `Defense::Phantom::Actor::Decay` — every 300s, decays phantom states
+- `Defense::Immunology::Actor::Decay` — every 300s by default, decays immunological resistance
+- `Defense::Phantom::Actor::Decay` — every 300s by default, decays phantom states
 - `Defense::Whirlpool::Actor::Tick` — every 60s, ticks whirlpool detection
 
 ## Containment
@@ -88,7 +88,44 @@ Standalone and hosted calls read `extensions.agentic.defense`. Defense registers
         "extinction": {
           "history_limit": 500,
           "stale_after_seconds": 86400,
-          "monitor_interval_seconds": 300
+          "monitor_interval_seconds": 300,
+          "monitor_on_start": false
+        },
+        "immunology": {
+          "initial_resistance": 0.5,
+          "resistance_boost": 0.1,
+          "resistance_decay": 0.02,
+          "initial_threat_level": 0.5,
+          "initial_antibody_strength": 0.5,
+          "antibody_threshold": 0.3,
+          "antibody_reduction": 0.2,
+          "exposure_reduction": 0.05,
+          "escalation_step": 0.1,
+          "resistance_weight": 0.6,
+          "antibody_strength_weight": 0.5,
+          "threat_thresholds": { "critical": 0.8, "severe": 0.6, "moderate": 0.4, "low": 0.2 },
+          "immunity_thresholds": { "immune": 0.8, "resistant": 0.6, "normal": 0.4, "vulnerable": 0.2 },
+          "max_threats": 500,
+          "max_antibodies": 200,
+          "history_limit": 10,
+          "decay_interval_seconds": 300,
+          "decay_on_start": false
+        },
+        "phantom": {
+          "max_phantoms": 100,
+          "initial_intensity": 0.8,
+          "intensity_decay": 0.05,
+          "min_intensity": 0.01,
+          "state_thresholds": { "acute": 0.6, "adapting": 0.3 },
+          "adapt_decay_multiplier": 2.5,
+          "trigger_history_limit": 50,
+          "trigger_boost": 0.05,
+          "max_trigger_boost": 0.1,
+          "temporal_window_seconds": 60,
+          "habitual_after": 10,
+          "report_limit": 5,
+          "decay_interval_seconds": 300,
+          "decay_on_start": false
         }
       }
     }
@@ -98,9 +135,16 @@ Standalone and hosted calls read `extensions.agentic.defense`. Defense registers
 
 Conversation byte settings accept positive integers up to their defaults. At the default, callers retain their explicit `max_bytes:` budgets, including 320-byte preference labels. Lowering a setting caps explicit budgets too. Privatecore always enforces its own configured limit and 65,536-byte ceiling. Set `max_structured_rows` to zero to reject even one key-value or tabular row in a human turn. Invalid conversation settings reject the text.
 
-The containment monitor checks for stale escalation after 86,400 seconds by default. Set `stale_after_seconds` to 1–86,400 and `monitor_interval_seconds` to 1–300 to alert or check sooner. The alert threshold is read at each check and the interval when the actor is scheduled. The event still reports elapsed hours.
+The containment monitor checks for stale escalation after 86,400 seconds by default. Set `stale_after_seconds` to 1–86,400 and `monitor_interval_seconds` to 1–300 to alert or check sooner. Enable `monitor_on_start` for an immediate first check. The alert threshold is read at each check and the interval when the actor is scheduled. The event still reports elapsed hours.
 
-`history_limit` accepts 3–500 records. Three records preserve the latest escalation even after stepping down from level 3 to 2 to 1. The protocol validates an entire stored snapshot on load and trims history on the next authorized transition. Invalid containment settings use the corresponding defaults. No setting changes escalation authority, reversibility or the stored revision format.
+`extinction.history_limit` accepts 3–500 records. Three records preserve the latest escalation even after stepping down from level 3 to 2 to 1. The protocol validates an entire stored snapshot on load and trims history on the next authorized transition. Invalid containment settings use the corresponding defaults. No setting changes escalation authority, reversibility or the stored revision format.
+
+### Immunology and Phantom
+
+Initial values apply when an engine or record is created. Existing records use the current rates and thresholds on subsequent operations. Each decay actor reads its positive `decay_interval_seconds` and boolean `decay_on_start` when scheduled.
+
+- **Immunology** combines resistance and antibody coverage using `resistance_weight`. Within coverage, `antibody_strength_weight` controls the share attributed to average strength. The remaining share measures tactic coverage. Weights range from 0 to 1. Lowering a storage cap evicts older threats or weaker antibodies on the next insertion. Zero disables retention for that collection. `history_limit` controls how many threats a query returns by default.
+- **Phantom** rejects new registrations at `max_phantoms` and keeps existing entries. `trigger_history_limit` bounds each limb’s recent signals. Zero retains none. A matching capability name takes priority over the temporal window and habitual trigger count. `report_limit` controls the default ranking length.
 
 ## Installation
 

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'legion/extensions/actors/every'
+require 'legion/extensions/agentic/defense/immunology/runners/cognitive_immunology'
 
 module Legion
   module Extensions
@@ -18,11 +19,17 @@ module Legion
               end
 
               def time
-                300
+                interval = Legion::Extensions::Agentic::Defense.settings[:immunology][:decay_interval_seconds]
+                unless interval.is_a?(Numeric) && interval.finite? && interval.positive?
+                  raise ArgumentError,
+                        'immunology.decay_interval_seconds must be positive'
+                end
+
+                interval
               end
 
               def run_now?
-                false
+                Legion::Extensions::Agentic::Defense.settings[:immunology][:decay_on_start] == true
               end
 
               def use_runner?

@@ -55,10 +55,10 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Immunology::Helpers::Antibo
   end
 
   describe '#decay!' do
-    it 'reduces strength by RESISTANCE_DECAY' do
+    it 'reduces strength by resistance decay' do
       original = antibody.strength
       antibody.decay!
-      expect(antibody.strength).to be_within(0.001).of(original - Legion::Extensions::Agentic::Defense::Immunology::Helpers::Constants::RESISTANCE_DECAY)
+      expect(antibody.strength).to be_within(0.001).of(original - 0.02)
     end
 
     it 'does not go below 0.0' do

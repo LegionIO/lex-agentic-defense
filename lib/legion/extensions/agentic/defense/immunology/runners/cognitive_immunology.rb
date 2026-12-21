@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/defense/immunology/helpers/immune_engine'
+
 # immunology = proactive threat detection and resistance building.
 # Scans for adversarial tactics, quarantines threats, creates defensive
 # antibodies, and manages inflammatory responses. Contrast with
@@ -12,10 +14,10 @@ module Legion
         module Immunology
           module Runners
             module CognitiveImmunology
-              include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
-                                                          Legion::Extensions::Helpers.const_defined?(:Lex, false)
+              extend self
 
-              def detect_threat(source:, tactic:, content_hash:, threat_level: 0.5, **)
+              def detect_threat(source:, tactic:, content_hash:,
+                                threat_level: Legion::Extensions::Agentic::Defense.settings[:immunology][:initial_threat_level], **)
                 threat = engine.detect_threat(source: source, tactic: tactic, content_hash: content_hash, threat_level: threat_level)
                 { success: true, threat: threat.to_h }
               end
@@ -34,7 +36,7 @@ module Legion
                 engine.inoculate(threat_id: threat_id)
               end
 
-              def create_antibody(tactic:, pattern:, strength: 0.5, **)
+              def create_antibody(tactic:, pattern:, strength: Legion::Extensions::Agentic::Defense.settings[:immunology][:initial_antibody_strength], **)
                 ab = engine.create_antibody(tactic: tactic, pattern: pattern, strength: strength)
                 { success: true, antibody: ab.to_h }
               end
@@ -64,7 +66,7 @@ module Legion
                 { success: true }.merge(report)
               end
 
-              def threat_history(limit: 10, **)
+              def threat_history(limit: Legion::Extensions::Agentic::Defense.settings[:immunology][:history_limit], **)
                 threats = engine.threat_history(limit: limit)
                 { success: true, threats: threats, count: threats.size }
               end
@@ -86,7 +88,7 @@ module Legion
               private
 
               def engine
-                @engine ||= Helpers::ImmuneEngine.new
+                @engine ||= Legion::Extensions::Agentic::Defense::Immunology::Helpers::ImmuneEngine.new
               end
             end
           end

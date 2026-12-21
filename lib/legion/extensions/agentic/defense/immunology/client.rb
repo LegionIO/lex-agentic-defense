@@ -12,10 +12,10 @@ module Legion
       module Defense
         module Immunology
           class Client
-            include Runners::CognitiveImmunology
+            include Legion::Extensions::Agentic::Defense::Immunology::Runners::CognitiveImmunology
 
             def initialize(**)
-              @engine = Helpers::ImmuneEngine.new
+              @engine = Legion::Extensions::Agentic::Defense::Immunology::Helpers::ImmuneEngine.new
             end
 
             private

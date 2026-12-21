@@ -1,6 +1,10 @@
 # frozen_string_literal: true
 
 require 'legion/logging'
+require 'legion/extensions/agentic/defense/settings'
+require 'legion/extensions/agentic/defense/immunology/helpers/constants'
+require 'legion/extensions/agentic/defense/immunology/helpers/threat'
+require 'legion/extensions/agentic/defense/immunology/helpers/antibody'
 
 module Legion
   module Extensions
@@ -13,19 +17,22 @@ module Legion
 
               attr_reader :resistance, :inflammatory
 
-              def initialize
+              def initialize(**)
                 @threats      = {}
                 @antibodies   = {}
-                @resistance   = Constants::DEFAULT_RESISTANCE
+                @resistance   = Legion::Extensions::Agentic::Defense.settings[:immunology][:initial_resistance].clamp(0.0, 1.0)
                 @inflammatory = false
               end
 
-              def detect_threat(source:, tactic:, content_hash:, threat_level: 0.5)
-                return nil unless Constants::MANIPULATION_TACTICS.include?(tactic.to_sym)
+              def detect_threat(source:, tactic:, content_hash:,
+                                threat_level: Legion::Extensions::Agentic::Defense.settings[:immunology][:initial_threat_level], **)
+                return nil unless Legion::Extensions::Agentic::Defense::Immunology::Helpers::Constants::MANIPULATION_TACTICS.include?(tactic.to_sym)
 
-                prune_threats_if_full
+                config = Legion::Extensions::Agentic::Defense.settings[:immunology]
+                limit = config[:max_threats]
+                raise ArgumentError, 'max_threats must be a nonnegative integer' unless limit.is_a?(Integer) && limit >= 0
 
-                threat = Threat.new(
+                threat = Legion::Extensions::Agentic::Defense::Immunology::Helpers::Threat.new(
                   source:       source,
                   tactic:       tactic,
                   content_hash: content_hash,
@@ -35,16 +42,17 @@ module Legion
                 matched = match_antibodies_for_tactic(tactic)
                 matched.each do |ab|
                   ab.match!
-                  reduction = (ab.strength * 0.2).round(10)
+                  reduction = (ab.strength * config[:antibody_reduction]).round(10)
                   threat.threat_level = (threat.threat_level - reduction).clamp(0.0, 1.0).round(10)
                 end
 
                 @threats[threat.id] = threat
+                (@threats.size - limit).times { @threats.shift }
                 log.debug("[cognitive_immunology] threat detected: id=#{threat.id} tactic=#{tactic} level=#{threat.threat_level.round(2)}")
                 threat
               end
 
-              def quarantine_threat(threat_id:)
+              def quarantine_threat(threat_id:, **)
                 threat = @threats.fetch(threat_id, nil)
                 return { success: false, reason: 'not found' } unless threat
 
@@ -53,7 +61,7 @@ module Legion
                 { success: true, threat_id: threat_id }
               end
 
-              def release_threat(threat_id:)
+              def release_threat(threat_id:, **)
                 threat = @threats.fetch(threat_id, nil)
                 return { success: false, reason: 'not found' } unless threat
 
@@ -62,29 +70,33 @@ module Legion
                 { success: true, threat_id: threat_id }
               end
 
-              def inoculate(threat_id:)
+              def inoculate(threat_id:, **)
                 threat = @threats.fetch(threat_id, nil)
                 return { success: false, reason: 'not found' } unless threat
 
                 threat.expose!
-                boost = (Constants::RESISTANCE_BOOST / (threat.exposure_count + 1)).round(10)
+                boost = Legion::Extensions::Agentic::Defense.settings[:immunology][:resistance_boost].fdiv(threat.exposure_count + 1).round(10)
                 @resistance = (@resistance + boost).clamp(0.0, 1.0).round(10)
                 log.debug("[cognitive_immunology] inoculate: id=#{threat_id} exposure=#{threat.exposure_count} resistance=#{@resistance.round(2)}")
                 { success: true, threat_id: threat_id, exposure_count: threat.exposure_count, resistance: @resistance }
               end
 
-              def create_antibody(tactic:, pattern:, strength: 0.5)
-                return nil unless Constants::MANIPULATION_TACTICS.include?(tactic.to_sym)
+              def create_antibody(tactic:, pattern:, strength: Legion::Extensions::Agentic::Defense.settings[:immunology][:initial_antibody_strength], **)
+                return nil unless Legion::Extensions::Agentic::Defense::Immunology::Helpers::Constants::MANIPULATION_TACTICS.include?(tactic.to_sym)
 
-                prune_antibodies_if_full
+                limit = Legion::Extensions::Agentic::Defense.settings[:immunology][:max_antibodies]
+                raise ArgumentError, 'max_antibodies must be a nonnegative integer' unless limit.is_a?(Integer) && limit >= 0
 
-                ab = Antibody.new(tactic: tactic, pattern: pattern, strength: strength)
-                @antibodies[ab.id] = ab
+                ab = Legion::Extensions::Agentic::Defense::Immunology::Helpers::Antibody.new(tactic: tactic, pattern: pattern, strength: strength)
+                # Evict the weakest existing antibodies before retaining the new one.
+                excess = @antibodies.size - [limit - 1, 0].max
+                @antibodies.values.min_by(excess, &:strength).each { |weak| @antibodies.delete(weak.id) } if excess.positive?
+                @antibodies[ab.id] = ab if limit.positive?
                 log.info("[cognitive_immunology] antibody created: id=#{ab.id} tactic=#{tactic} strength=#{strength}")
                 ab
               end
 
-              def scan_for_tactic(tactic:)
+              def scan_for_tactic(tactic:, **)
                 @threats.values.select { |t| t.tactic == tactic }
               end
 
@@ -100,37 +112,42 @@ module Legion
                 { inflammatory: false }
               end
 
-              def overall_immunity
+              def overall_immunity(**)
+                weight = Legion::Extensions::Agentic::Defense.settings[:immunology][:resistance_weight].clamp(0.0, 1.0)
                 ab_coverage = antibody_coverage_score
-                score = ((@resistance * 0.6) + (ab_coverage * 0.4)).round(10)
+                score = ((@resistance * weight) + (ab_coverage * (1.0 - weight))).round(10)
                 score.clamp(0.0, 1.0)
               end
 
-              def immunity_label
+              def immunity_label(**)
                 score = overall_immunity
-                Constants::IMMUNITY_LABELS.find { |range, _| range.cover?(score) }&.last || :compromised
+                thresholds = Legion::Extensions::Agentic::Defense.settings[:immunology][:immunity_thresholds]
+                labels = Legion::Extensions::Agentic::Defense::Immunology::Helpers::Constants::IMMUNITY_LABELS
+                labels.find { |label| score >= thresholds[label] } || :compromised
               end
 
-              def vulnerability_report
+              def vulnerability_report(**)
                 covered_tactics = @antibodies.values.map(&:tactic).uniq
-                uncovered = Constants::MANIPULATION_TACTICS.reject { |t| covered_tactics.include?(t) }
+                tactics = Legion::Extensions::Agentic::Defense::Immunology::Helpers::Constants::MANIPULATION_TACTICS
+                uncovered = tactics.reject { |t| covered_tactics.include?(t) }
                 {
                   covered:   covered_tactics,
                   uncovered: uncovered,
-                  coverage:  (covered_tactics.size.to_f / Constants::MANIPULATION_TACTICS.size).round(10)
+                  coverage:  covered_tactics.size.fdiv(tactics.size).round(10)
                 }
               end
 
-              def threat_history(limit: 10)
+              def threat_history(limit: Legion::Extensions::Agentic::Defense.settings[:immunology][:history_limit], **)
                 @threats.values
                         .sort_by(&:created_at)
                         .last(limit)
                         .map(&:to_h)
               end
 
-              def decay_all
+              def decay_all(**)
+                decay = Legion::Extensions::Agentic::Defense.settings[:immunology][:resistance_decay]
                 @antibodies.each_value(&:decay!)
-                @resistance = (@resistance - Constants::RESISTANCE_DECAY).clamp(0.0, 1.0).round(10)
+                @resistance = (@resistance - decay).clamp(0.0, 1.0).round(10)
                 log.debug("[cognitive_immunology] decay cycle: resistance=#{@resistance.round(2)} antibodies=#{@antibodies.size}")
                 { resistance: @resistance, antibodies_decayed: @antibodies.size }
               end
@@ -170,21 +187,8 @@ module Legion
 
                 avg_strength = effective.sum(&:strength) / effective.size.to_f
                 tactic_coverage = vulnerability_report[:coverage]
-                ((avg_strength * 0.5) + (tactic_coverage * 0.5)).round(10)
-              end
-
-              def prune_threats_if_full
-                return unless @threats.size >= Constants::MAX_THREATS
-
-                oldest = @threats.values.min_by(&:created_at)
-                @threats.delete(oldest.id) if oldest
-              end
-
-              def prune_antibodies_if_full
-                return unless @antibodies.size >= Constants::MAX_ANTIBODIES
-
-                weakest = @antibodies.values.min_by(&:strength)
-                @antibodies.delete(weakest.id) if weakest
+                weight = Legion::Extensions::Agentic::Defense.settings[:immunology][:antibody_strength_weight].clamp(0.0, 1.0)
+                ((avg_strength * weight) + (tactic_coverage * (1.0 - weight))).round(10)
               end
             end
           end

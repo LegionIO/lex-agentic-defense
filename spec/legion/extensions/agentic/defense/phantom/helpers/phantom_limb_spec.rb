@@ -5,6 +5,43 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Phantom::Helpers::PhantomLi
     described_class.new(capability_name: 'lex-http', capability_domain: :network)
   end
 
+  it 'uses live thresholds, trigger classification, boost caps and decay rates' do
+    config = { initial_intensity: 0.7, min_intensity: 0.2, state_thresholds: { acute: 0.75 },
+               trigger_history_limit: 1, trigger_boost: 0.5, max_trigger_boost: 0.05,
+               temporal_window_seconds: 0, habitual_after: 1, intensity_decay: 0.2, adapt_decay_multiplier: 2 }
+    Legion::Settings.with_overlay(extensions: { agentic: { defense: { phantom: config } } }) do
+      expect(limb.state).to eq(:adapting)
+      expect(limb.trigger!('first').trigger_type).to eq(:contextual_association)
+      expect(limb.intensity).to eq(0.75)
+      expect(limb.state).to eq(:acute)
+      expect(limb.trigger!('second').trigger_type).to eq(:habitual)
+      expect(limb.trigger_history.map(&:stimulus)).to eq(['second'])
+      limb.decay!
+      expect(limb.intensity).to eq(0.6)
+      limb.adapt!
+      expect(limb.intensity).to eq(0.2)
+      expect(limb.state).to eq(:resolved)
+      expect(limb).to be_resolved
+    end
+    expect(limb.state).to eq(:residual)
+  end
+
+  it 'honors zero history, boost and decay on an existing limb' do
+    limb.trigger!('first')
+    original = limb.intensity
+    config = { trigger_history_limit: 0, trigger_boost: 0, intensity_decay: 0 }
+    Legion::Settings.with_overlay(extensions: { agentic: { defense: { phantom: config } } }) do
+      limb.trigger!('second')
+      limb.decay!
+      limb.adapt!
+      expect(limb.trigger_history).to be_empty
+      expect(limb.activation_count).to eq(2)
+      expect(limb.intensity).to eq(original)
+    end
+    limb.decay!
+    expect(limb.intensity).to be < original
+  end
+
   describe '#initialize' do
     it 'assigns a uuid id' do
       expect(limb.id).to match(/\A[0-9a-f-]{36}\z/)
@@ -22,8 +59,8 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Phantom::Helpers::PhantomLi
       expect(limb.removed_at).to be_a(Time)
     end
 
-    it 'starts at INITIAL_INTENSITY' do
-      expect(limb.intensity).to be_within(0.001).of(Legion::Extensions::Agentic::Defense::Phantom::Helpers::Constants::INITIAL_INTENSITY)
+    it 'starts at initial intensity' do
+      expect(limb.intensity).to be_within(0.001).of(0.8)
     end
 
     it 'starts with zero activation_count' do
@@ -55,7 +92,7 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Phantom::Helpers::PhantomLi
       expect(limb.resolved?).to be false
     end
 
-    it 'returns true when intensity is at MIN_INTENSITY' do
+    it 'returns true when intensity is at min intensity' do
       160.times { limb.decay! }
       expect(limb.resolved?).to be true
     end
@@ -126,15 +163,15 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Phantom::Helpers::PhantomLi
   end
 
   describe '#decay!' do
-    it 'reduces intensity by INTENSITY_DECAY' do
+    it 'reduces intensity by intensity decay' do
       before = limb.intensity
       limb.decay!
-      expect(limb.intensity).to be_within(0.001).of(before - Legion::Extensions::Agentic::Defense::Phantom::Helpers::Constants::INTENSITY_DECAY)
+      expect(limb.intensity).to be_within(0.001).of(before - 0.05)
     end
 
-    it 'does not drop below MIN_INTENSITY' do
+    it 'does not drop below min intensity' do
       200.times { limb.decay! }
-      expect(limb.intensity).to eq(Legion::Extensions::Agentic::Defense::Phantom::Helpers::Constants::MIN_INTENSITY)
+      expect(limb.intensity).to eq(0.01)
     end
 
     it 'does nothing when already resolved' do
@@ -153,9 +190,9 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Phantom::Helpers::PhantomLi
       expect(limb.intensity).to be < limb2.intensity
     end
 
-    it 'does not drop below MIN_INTENSITY' do
+    it 'does not drop below min intensity' do
       100.times { limb.adapt! }
-      expect(limb.intensity).to eq(Legion::Extensions::Agentic::Defense::Phantom::Helpers::Constants::MIN_INTENSITY)
+      expect(limb.intensity).to eq(0.01)
     end
 
     it 'does nothing when already resolved' do

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'legion/extensions/actors/every'
+require 'legion/extensions/agentic/defense/phantom/runners/cognitive_phantom'
 
 module Legion
   module Extensions
@@ -18,11 +19,14 @@ module Legion
               end
 
               def time
-                300
+                interval = Legion::Extensions::Agentic::Defense.settings[:phantom][:decay_interval_seconds]
+                raise ArgumentError, 'phantom.decay_interval_seconds must be positive' unless interval.is_a?(Numeric) && interval.finite? && interval.positive?
+
+                interval
               end
 
               def run_now?
-                false
+                Legion::Extensions::Agentic::Defense.settings[:phantom][:decay_on_start] == true
               end
 
               def use_runner?

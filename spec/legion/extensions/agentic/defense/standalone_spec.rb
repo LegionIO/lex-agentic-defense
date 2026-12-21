@@ -10,7 +10,11 @@ RSpec.describe Legion::Extensions::Agentic::Defense do
       require 'legion/settings'
       path = File.join(Dir.home, 'settings.json')
       File.write(path, Legion::JSON.dump({
-        extensions: { agentic: { defense: { conversation_boundary: { label_bytes: 4, max_structured_rows: 0 } }, sibling: { enabled: false } } }
+        extensions: { agentic: { defense: {
+          conversation_boundary: { label_bytes: 4, max_structured_rows: 0 },
+          immunology: { initial_resistance: 0.25, resistance_decay: 0 },
+          phantom: { max_phantoms: 0 }
+        }, sibling: { enabled: false } } }
       }))
       Legion::Settings.load(config_file: path, force: true)
       require 'legion/extensions/agentic/defense/extinction/client'
@@ -24,6 +28,10 @@ RSpec.describe Legion::Extensions::Agentic::Defense do
 
       require 'legion/extensions/agentic/defense'
       boundary = Legion::Extensions::Agentic::Defense::EpistemicVigilance
+      immune = Legion::Extensions::Agentic::Defense::Immunology::Client.new
+      phantom = Legion::Extensions::Agentic::Defense::Phantom::Client.new
+      raise 'lost initial resistance or zero decay' unless immune.decay_all[:resistance] == 0.25
+      raise 'ignored zero capacity' if phantom.register_removal(capability_name: 'one')[:success]
       raise 'lost sibling' unless Legion::Settings[:extensions][:agentic][:sibling][:enabled] == false
       raise 'lost zero' if boundary.eligible_text?(text: 'key=value')
       raise 'missing defaults' unless boundary.safe_label?(text: 'word')
@@ -33,6 +41,8 @@ RSpec.describe Legion::Extensions::Agentic::Defense do
       Legion::Settings.reload!
       raise 'stale settings' if boundary.eligible_text?(text: 'word')
       raise 'defaults lost on reload' unless boundary.safe_label?(text: 'words')
+      raise 'stale decay rate' unless immune.decay_all[:resistance] == 0.23
+      raise 'stale capacity' unless phantom.register_removal(capability_name: 'two')[:intensity] == 0.8
     RUBY
 
     Dir.mktmpdir do |home|

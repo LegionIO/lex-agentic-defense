@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require 'securerandom'
+require 'legion/extensions/agentic/defense/settings'
+require 'legion/extensions/agentic/defense/immunology/helpers/constants'
 
 module Legion
   module Extensions
@@ -12,7 +14,8 @@ module Legion
               attr_reader :id, :source, :tactic, :content_hash, :created_at
               attr_accessor :threat_level, :quarantined, :exposure_count
 
-              def initialize(source:, tactic:, content_hash:, threat_level: 0.5)
+              def initialize(source:, tactic:, content_hash:, threat_level: Legion::Extensions::Agentic::Defense.settings[:immunology][:initial_threat_level],
+                             **)
                 @id             = SecureRandom.uuid
                 @source         = source
                 @tactic         = tactic
@@ -23,8 +26,10 @@ module Legion
                 @created_at     = Time.now.utc
               end
 
-              def threat_label
-                Constants::THREAT_LABELS.find { |range, _| range.cover?(@threat_level) }&.last || :negligible
+              def threat_label(**)
+                thresholds = Legion::Extensions::Agentic::Defense.settings[:immunology][:threat_thresholds]
+                labels = Legion::Extensions::Agentic::Defense::Immunology::Helpers::Constants::THREAT_LABELS
+                labels.find { |label| @threat_level >= thresholds[label] } || :negligible
               end
 
               def quarantine!
@@ -35,13 +40,13 @@ module Legion
                 @quarantined = false
               end
 
-              def expose!
+              def expose!(**)
                 @exposure_count += 1
-                reduction = (0.05 / (@exposure_count + 1)).round(10)
+                reduction = Legion::Extensions::Agentic::Defense.settings[:immunology][:exposure_reduction].fdiv(@exposure_count + 1).round(10)
                 @threat_level = (@threat_level - reduction).clamp(0.0, 1.0).round(10)
               end
 
-              def escalate!(amount: 0.1)
+              def escalate!(amount: Legion::Extensions::Agentic::Defense.settings[:immunology][:escalation_step], **)
                 @threat_level = (@threat_level + amount).clamp(0.0, 1.0).round(10)
               end
 

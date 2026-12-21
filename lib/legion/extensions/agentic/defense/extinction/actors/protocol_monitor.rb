@@ -28,7 +28,9 @@ module Legion
               end
 
               def run_now?
-                false
+                config = Legion::Extensions::Agentic::Defense.settings
+                limits = config[:extinction] if config.is_a?(Hash)
+                limits.is_a?(Hash) && limits[:monitor_on_start] == true
               end
 
               def use_runner?

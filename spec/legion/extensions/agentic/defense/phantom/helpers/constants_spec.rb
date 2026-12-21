@@ -2,20 +2,10 @@
 
 RSpec.describe Legion::Extensions::Agentic::Defense::Phantom::Helpers::Constants do
   describe 'constants' do
-    it 'defines MAX_PHANTOMS as 100' do
-      expect(described_class::MAX_PHANTOMS).to eq(100)
-    end
-
-    it 'defines INITIAL_INTENSITY as 0.8' do
-      expect(described_class::INITIAL_INTENSITY).to eq(0.8)
-    end
-
-    it 'defines INTENSITY_DECAY as 0.05' do
-      expect(described_class::INTENSITY_DECAY).to eq(0.05)
-    end
-
-    it 'defines MIN_INTENSITY as 0.01' do
-      expect(described_class::MIN_INTENSITY).to eq(0.01)
+    it 'retains registration and intensity defaults in the owning extension' do
+      expect(Legion::Extensions::Agentic::Defense.default_settings[:phantom]).to include(
+        max_phantoms: 100, initial_intensity: 0.8, intensity_decay: 0.05, min_intensity: 0.01
+      )
     end
 
     it 'defines four PHANTOM_STATES' do
@@ -74,12 +64,12 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Phantom::Helpers::Constants
       expect(described_class.state_for(0.3)).to eq(:adapting)
     end
 
-    it 'returns :residual for intensity in (MIN_INTENSITY, 0.3)' do
+    it 'returns :residual for intensity in (the configured minimum, 0.3)' do
       expect(described_class.state_for(0.15)).to eq(:residual)
       expect(described_class.state_for(0.02)).to eq(:residual)
     end
 
-    it 'returns :resolved for intensity at or below MIN_INTENSITY' do
+    it 'returns :resolved for intensity at or below the configured minimum' do
       expect(described_class.state_for(0.01)).to eq(:resolved)
       expect(described_class.state_for(0.0)).to eq(:resolved)
     end

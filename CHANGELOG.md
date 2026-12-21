@@ -11,6 +11,8 @@
 - Add local text admission checks under EpistemicVigilance for conversational observations, multilingual labels and generated drafts. These use the non-networked Privatecore 0.2.2 scanner and grant no permissions.
 - Read `extensions.agentic.defense.conversation_boundary` to tighten text, draft and label budgets and the structured-row limit. Keep existing caller budgets at the defaults.
 - Configure containment history retention, stale-alert delay and monitor interval under `extensions.agentic.defense.extinction`. Preserve existing snapshot validation and authority checks.
+- Read Immunology and Phantom capacities, initial values, decay rates, scoring weights, thresholds and query limits from `extensions.agentic.defense`. Preserve explicit zero values and per-call overrides.
+- Configure the two decay timers independently with `decay_interval_seconds` and `decay_on_start`. The containment monitor accepts `monitor_on_start` for immediate status checks.
 
 ### Fixed
 - Register Defense defaults once for hosted and standalone use. Allow the full extension to load without a running LegionIO host.

@@ -36,6 +36,14 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Actor::Protocol
 
   describe '#run_now?' do
     it { expect(actor.run_now?).to be false }
+
+    it 'starts immediately only when explicitly enabled' do
+      [true, false, 'true', 1].each do |enabled|
+        Legion::Settings.with_overlay(extensions: { agentic: { defense: { extinction: { monitor_on_start: enabled } } } }) do
+          expect(actor.run_now?).to eq(enabled == true)
+        end
+      end
+    end
   end
 
   describe '#use_runner?' do
