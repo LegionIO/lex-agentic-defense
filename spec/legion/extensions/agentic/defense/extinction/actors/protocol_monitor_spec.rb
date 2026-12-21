@@ -1,16 +1,9 @@
 # frozen_string_literal: true
 
-module Legion
-  module Extensions
-    module Actors
-      class Every; end # rubocop:disable Lint/EmptyClass
-    end
-  end
-end
-
+# The host's Every test double is already provided by spec_helper.
 $LOADED_FEATURES << 'legion/extensions/actors/every'
 
-require_relative '../../../../../../../lib/legion/extensions/agentic/defense/extinction/actors/protocol_monitor'
+require 'legion/extensions/agentic/defense/extinction/actors/protocol_monitor'
 
 RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Actor::ProtocolMonitor do
   subject(:actor) { described_class.new }
@@ -21,6 +14,10 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Actor::Protocol
 
   describe '#runner_function' do
     it { expect(actor.runner_function).to eq 'monitor_protocol' }
+
+    it 'targets a callable operation for manual dispatch' do
+      expect(actor.runner_class.public_send(actor.runner_function)).to include(current_level: 0, active: false)
+    end
   end
 
   describe '#time' do

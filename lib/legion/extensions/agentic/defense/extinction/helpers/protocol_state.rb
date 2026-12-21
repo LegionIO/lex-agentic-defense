@@ -7,7 +7,10 @@ require 'legion/data/helper'
 require 'legion/data/local'
 require 'legion/json'
 require 'legion/extensions/agentic/defense/extinction/helpers/levels'
-require 'legion/extensions/agentic/defense/extinction/helpers/protocol_policy'
+require 'legion/extensions/agentic/defense/settings'
+
+# The standalone client and the hosted runner both load this persistence owner.
+Legion::Data::Local.register_migrations(name: :extinction, path: File.expand_path('../local_migrations', __dir__))
 
 module Legion
   module Extensions
@@ -64,12 +67,24 @@ module Legion
               end
 
               def to_h(**)
-                {
-                  current_level: @current_level,
-                  active:        @active,
-                  level_info:    @current_level.positive? ? Legion::Extensions::Agentic::Defense::Extinction::Helpers::Levels.level_info(@current_level) : nil,
-                  history_size:  @history.size
-                }
+                @monitor.synchronize do
+                  {
+                    current_level: @current_level,
+                    active:        @active,
+                    level_info:    Legion::Extensions::Agentic::Defense::Extinction::Helpers::Levels.level_info(@current_level),
+                    history_size:  @history.size
+                  }
+                end
+              end
+
+              # A long-lived actor can observe transitions made by other clients.
+              # Read the status and alert timestamp from the same revision.
+              def current_snapshot(**)
+                @monitor.synchronize do
+                  load_from_local
+                  escalation = @history.reverse_each.find { |entry| entry[:action] == :escalate }
+                  { status: to_h, since: escalation&.fetch(:at) }
+                end
               end
 
               def save_to_local(**)
@@ -80,7 +95,11 @@ module Legion
 
               def transition(action:, level:, authority:, reason:)
                 original = [@current_level, @active, @history]
-                limit = Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolPolicy.current[:history_limit]
+                config = Legion::Extensions::Agentic::Defense.settings
+                limits = config[:extinction] if config.is_a?(Hash)
+                limit = limits[:history_limit] if limits.is_a?(Hash)
+                range = Legion::Extensions::Agentic::Defense::HISTORY_RANGE
+                limit = range.end unless limit.is_a?(Integer) && range.cover?(limit)
                 record = { action: action, level: level, authority: authority, reason: reason, at: Time.now.utc }
                 attempted = (@history + [record]).last(limit)
                 @current_level = level
@@ -129,6 +148,7 @@ module Legion
               def load_from_local
                 return unless local_data_connected?
 
+                @durable = true
                 database = local_data_connection || raise(IOError, 'Local containment store disconnected')
                 row = local_snapshot(db: database)
                 return unless row
@@ -141,14 +161,14 @@ module Legion
                 true
               end
 
-              # Raw values avoid SQLite's boolean conversion on damaged rows.
               def local_snapshot(db:)
-                rows = db[:extinction_state].select(:id, :history, Sequel.lit('+current_level').as(:current_level),
-                                                    Sequel.lit('+active').as(:active), Sequel.lit('+revision').as(:revision)).limit(2).all
+                require 'legion/extensions/agentic/defense/extinction/local_models/state'
+
+                rows = Legion::Data::Model::Local::Extinction::State.current_rows(database: db, history: true)
                 return if rows.empty?
 
                 row = rows.first
-                valid = rows.one? && row[:id] == 1 && row[:revision].is_a?(Integer) && row[:revision] >= 0 &&
+                valid = rows.one? && row[:id].eql?(1) && row[:revision].is_a?(Integer) && row[:revision] >= 0 &&
                         row[:current_level].is_a?(Integer) && row[:current_level].between?(0, 4) &&
                         row[:active].eql?(row[:current_level].positive? ? 1 : 0)
                 raise Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::InvalidState, 'invalid local containment state' unless valid
@@ -165,12 +185,11 @@ module Legion
                     raise Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::StaleState, 'local containment state changed'
                   end
 
-                  saved = if previous
-                            db[:extinction_state].where(id: 1, revision: @revision).update(payload)
-                          else
-                            db[:extinction_state].insert(id: 1, **payload)
-                          end
-                  unless saved == 1
+                  states = Legion::Data::Model::Local::Extinction::State.on(database: db)
+                  saved = previous ? states.where(id: 1, revision: @revision).update(payload) : states.insert(id: 1, **payload)
+                  # An ignored SQLite insert may return an earlier insert's ID.
+                  written = local_snapshot(db: db)
+                  unless saved == 1 && written&.slice(:revision, :current_level, :history) == payload.slice(:revision, :current_level, :history)
                     raise Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState::InvalidState,
                           'local containment write not acknowledged'
                   end

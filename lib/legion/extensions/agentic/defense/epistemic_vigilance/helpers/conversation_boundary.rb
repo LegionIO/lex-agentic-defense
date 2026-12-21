@@ -51,20 +51,16 @@ module Legion
               /ix
 
               def eligible_text?(text:, max_bytes: UNSPECIFIED, **)
-                limits = conversation_limits
-                value = screened_text(text: text, max_bytes: max_bytes, field: :text_bytes, limits: limits)
-                return false unless value
-                return false if PASTED.any? { |pattern| pattern.match?(value) }
-
-                !structured_dump?(value: value, max_rows: limits[:max_structured_rows])
+                value = screened_text(text: text, max_bytes: max_bytes, field: :text_bytes)
+                !value.nil? && PASTED.none? { |pattern| pattern.match?(value) }
               end
 
               def eligible_result?(text:, max_bytes: UNSPECIFIED, **)
-                !screened_text(text: text, max_bytes: max_bytes, field: :result_bytes, limits: conversation_limits).nil?
+                !screened_text(text: text, max_bytes: max_bytes, field: :result_bytes).nil?
               end
 
               def safe_label?(text:, max_bytes: UNSPECIFIED, **)
-                value = screened_text(text: text, max_bytes: max_bytes, field: :label_bytes, limits: conversation_limits)
+                value = screened_text(text: text, max_bytes: max_bytes, field: :label_bytes)
                 return false unless value&.match?(/[\p{L}\p{N}]/)
                 return false if value.match?(%r{[\r\n\t<>{}\[\]\x60@\\]|://|(?:^| )/(?:home|Users)/}i)
 
@@ -73,23 +69,17 @@ module Legion
 
               private
 
-              def conversation_limits
-                defaults = Legion::Extensions::Agentic::Defense.default_settings
-                configured = Legion::Extensions::Agentic::Defense.settings
-                return unless configured.is_a?(Hash)
-
-                limits = Legion::Settings::DeepMerge.merge_defaults(defaults: defaults, settings: configured)[:conversation_boundary]
-                return unless limits.is_a?(Hash)
-
-                valid = defaults[:conversation_boundary].all? do |key, ceiling|
-                  minimum = key == :max_structured_rows ? 0 : 1
-                  limits[key].is_a?(Integer) && limits[key].between?(minimum, ceiling)
-                end
-                limits if valid
+              def valid_limits?(limits:, ranges:)
+                limits.is_a?(Hash) && ranges.all? { |key, range| limits[key].is_a?(Integer) && range.cover?(limits[key]) }
               end
 
-              def screened_text(text:, max_bytes:, field:, limits:)
-                return unless limits
+              def screened_text(text:, max_bytes:, field:)
+                config = Legion::Extensions::Agentic::Defense.settings
+                return unless config.is_a?(Hash)
+
+                limits = config[:conversation_boundary]
+                ranges = Legion::Extensions::Agentic::Defense::CONVERSATION_RANGES
+                return unless valid_limits?(limits: limits, ranges: ranges)
 
                 # Existing callers have their own budgets, including 320-byte
                 # preference values. A tighter deployment policy caps those too.
@@ -97,22 +87,22 @@ module Legion
                 unless max_bytes.equal?(UNSPECIFIED)
                   return unless max_bytes.is_a?(Integer) && max_bytes.positive?
 
-                  default = Legion::Extensions::Agentic::Defense.default_settings[:conversation_boundary][field]
-                  limit = limit == default ? max_bytes : [limit, max_bytes].min
+                  limit = limit == ranges[field].end ? max_bytes : [limit, max_bytes].min
                 end
                 return unless Legion::Extensions::Privatecore::Helpers::PrivateText.eligible?(text: text, max_bytes: limit)
 
                 value = text.unicode_normalize(:nfkc).delete("\uFE0E\uFE0F")
                 return if AUTHORITY.match?(value)
+                return if field == :text_bytes && structured_dump?(value: value, max_rows: limits[:max_structured_rows])
 
                 value unless CONTROL.any? { |pattern| pattern.match?(value) }
               end
 
               def structured_dump?(value:, max_rows:)
-                rows = value.lines
-                return true if rows.count { |line| line.match?(/^\s*[\w.-]+\s*[:=]\s*\S/) } > max_rows
-
-                rows.count { |line| line.count("\t|") >= 2 || line.match?(/^\S+,\S+,\S+/) } > max_rows
+                rows = value.each_line.count do |line|
+                  line.match?(/^\s*[\w.-]+\s*[:=]\s*\S/) || line.count("\t|") >= 2 || line.match?(/^\S+,\S+,\S+/)
+                end
+                rows > max_rows
               end
             end
           end

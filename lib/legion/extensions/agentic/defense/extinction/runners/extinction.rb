@@ -1,8 +1,10 @@
 # frozen_string_literal: true
 
 require 'legion/logging'
+require 'legion/data/helper'
+require 'legion/extensions/privatecore/runners/privatecore'
 require 'legion/extensions/agentic/defense/extinction/helpers/levels'
-require 'legion/extensions/agentic/defense/extinction/helpers/protocol_policy'
+require 'legion/extensions/agentic/defense/settings'
 require 'legion/extensions/agentic/defense/extinction/helpers/protocol_state'
 
 module Legion
@@ -12,11 +14,8 @@ module Legion
         module Extinction
           module Runners
             module Extinction
-              include Legion::Logging::Helper
-
-              # Standalone runner hosts do not load the optional LegionIO host.
-              include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
-                                                          Legion::Extensions::Helpers.const_defined?(:Lex, false)
+              extend self
+              include Legion::Data::Helper
 
               def escalate(level:, authority:, reason:, **)
                 result = protocol_state.escalate(level: level, authority: authority, reason: reason)
@@ -24,9 +23,9 @@ module Legion
                 when :escalated
                   info = Legion::Extensions::Agentic::Defense::Extinction::Helpers::Levels.level_info(level)
                   log.warn("[extinction] ESCALATED: level=#{level} name=#{info[:name]} authority=#{authority}")
-                  enforce_escalation_effects(level)
-                  emit_escalation_event(level, authority, reason)
-                  { escalated: true, level: level, info: info }
+                  effects = enforce_escalation_effects(level: level)
+                  emit_escalation_event(level: level, authority: authority, reason: reason)
+                  { escalated: true, level: level, info: info, effects: effects }
                 else
                   log.debug("[extinction] escalation denied: level=#{level} reason=#{result}")
                   { escalated: false, reason: result }
@@ -46,18 +45,19 @@ module Legion
               end
 
               def extinction_status(**)
-                status = protocol_state.to_h
+                status = protocol_state.current_snapshot[:status]
                 log.debug("[extinction] status: level=#{status[:current_level]} active=#{status[:active]}")
                 status
               end
 
               def monitor_protocol(**)
-                status = protocol_state.to_h
+                snapshot = protocol_state.current_snapshot
+                status = snapshot[:status]
                 level = status[:current_level]
 
                 if level.positive?
                   log.warn("[extinction] ACTIVE: level=#{level} active=#{status[:active]}")
-                  detect_stale_escalation(level)
+                  detect_stale_escalation(level: level, since: snapshot[:since])
                 else
                   log.debug('[extinction] status: level=0 active=false')
                 end
@@ -77,60 +77,72 @@ module Legion
 
               private
 
-              def enforce_escalation_effects(level)
-                if level >= 1 && defined?(Legion::Extensions::Mesh::Runners::Mesh)
-                  begin
-                    Legion::Extensions::Mesh::Runners::Mesh.disconnect
-                    log.warn('[extinction] mesh isolation enforced')
-                  rescue StandardError => e
-                    log.error("[extinction] mesh isolation failed: #{e.message}")
-                  end
+              def enforce_escalation_effects(level:)
+                effects = isolate_mesh
+                if level == 4
+                  effects.merge!(request_erasure, terminate_workers, propagate_erasure)
+                  log.warn("[extinction] level=4 effects=#{effects}")
                 end
-
-                return unless level == 4
-
-                if defined?(Legion::Extensions::Privatecore::Runners::Privatecore)
-                  begin
-                    Legion::Extensions::Privatecore::Runners::Privatecore.erase_all
-                    log.warn('[extinction] cryptographic erasure triggered')
-                  rescue StandardError => e
-                    log.error("[extinction] cryptographic erasure failed: #{e.message}")
-                  end
-                end
-
-                if defined?(Legion::Data::Model::DigitalWorker)
-                  begin
-                    Legion::Data::Model::DigitalWorker.where(lifecycle_state: 'active').update(
-                      lifecycle_state: 'terminated', updated_at: Time.now.utc
-                    )
-                    log.warn('[extinction] all active workers terminated')
-                  rescue StandardError => e
-                    log.error("[extinction] worker termination failed: #{e.message}")
-                  end
-                end
-
-                if defined?(Legion::Extensions::Apollo::Client)
-                  begin
-                    Legion::Extensions::Apollo::Client.new.handle_erasure_request(agent_id: 'system:extinction')
-                    log.warn('[extinction] apollo erasure propagated')
-                    return
-                  rescue StandardError => e
-                    log.error("[extinction] apollo erasure failed: #{e.message}")
-                  end
-                end
-
-                return unless defined?(Legion::Extensions::Apollo::Runners::Knowledge)
-
-                begin
-                  eraser = Object.new.tap { |o| o.extend(Legion::Extensions::Apollo::Runners::Knowledge) }
-                  eraser.handle_erasure_request(agent_id: 'system:extinction')
-                  log.warn('[extinction] apollo erasure propagated via runner fallback')
-                rescue StandardError => e
-                  log.error("[extinction] apollo erasure fallback failed: #{e.message}")
-                end
+                effects
               end
 
-              def emit_escalation_event(level, authority, reason)
+              # The optional Mesh extension does not always provide a disconnect hook.
+              def isolate_mesh
+                unless defined?(Legion::Extensions::Mesh::Runners::Mesh) && Legion::Extensions::Mesh::Runners::Mesh.respond_to?(:disconnect)
+                  return { mesh_isolation: :unavailable }
+                end
+
+                response = Legion::Extensions::Mesh::Runners::Mesh.disconnect
+                { mesh_isolation: response == false ? :failed : :requested }
+              rescue IOError, SystemCallError, Sequel::Error => e
+                handle_exception(e, level: :error, operation: :isolate_mesh)
+                { mesh_isolation: :failed }
+              end
+
+              # Privatecore 0.2.2 supplies the scanner. Only a host with the
+              # optional erase_all operation can also process an erasure request.
+              def request_erasure
+                return { erasure: :unavailable } unless Legion::Extensions::Privatecore::Runners::Privatecore.respond_to?(:erase_all)
+
+                response = Legion::Extensions::Privatecore::Runners::Privatecore.erase_all
+                failed = response == false || (response.is_a?(Hash) && (response[:error] || response[:success] == false))
+                { erasure: failed ? :failed : :requested }
+              rescue IOError, SystemCallError, Sequel::Error => e
+                handle_exception(e, level: :error, operation: :request_erasure)
+                { erasure: :failed }
+              end
+
+              def terminate_workers
+                return { workers: :unavailable } unless data_connected?
+
+                Legion::Data::Model::DigitalWorker.where(lifecycle_state: 'active').update(
+                  lifecycle_state: 'terminated', updated_at: Time.now.utc
+                )
+                { workers: :completed }
+              rescue Sequel::Error => e
+                handle_exception(e, level: :error, operation: :terminate_workers)
+                { workers: :failed }
+              end
+
+              # Apollo can be hosted as a runner or loaded through its client.
+              # Never retry an ambiguous erasure through a second receiver.
+              def propagate_erasure
+                target = if defined?(Legion::Extensions::Apollo::Client)
+                           Legion::Extensions::Apollo::Client.new
+                         elsif defined?(Legion::Extensions::Apollo::Runners::Knowledge)
+                           Legion::Extensions::Apollo::Runners::Knowledge
+                         end
+                return { apollo: :unavailable } unless target
+
+                response = target.handle_erasure_request(agent_id: 'system:extinction')
+                { apollo: response.is_a?(Hash) && !response[:error] ? :requested : :failed }
+              rescue IOError, SystemCallError, Sequel::Error => e
+                handle_exception(e, level: :error, operation: :propagate_erasure)
+                { apollo: :failed }
+              end
+
+              # The optional host event bus is absent in standalone clients.
+              def emit_escalation_event(level:, authority:, reason:)
                 return unless defined?(Legion::Events)
 
                 info = Legion::Extensions::Agentic::Defense::Extinction::Helpers::Levels.level_info(level)
@@ -139,19 +151,22 @@ module Legion
                                     })
               end
 
-              def detect_stale_escalation(level)
-                last_escalation = protocol_state.history.reverse.find { |h| h[:action] == :escalate }
-                return unless last_escalation
+              def detect_stale_escalation(level:, since:)
+                return unless since
 
-                threshold = Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolPolicy.current[:stale_after_seconds]
-                elapsed = Time.now.utc - last_escalation[:at]
+                config = Legion::Extensions::Agentic::Defense.settings
+                limits = config[:extinction] if config.is_a?(Hash)
+                threshold = limits[:stale_after_seconds] if limits.is_a?(Hash)
+                range = Legion::Extensions::Agentic::Defense::STALE_SECONDS_RANGE
+                threshold = range.end unless threshold.is_a?(Integer) && range.cover?(threshold)
+                elapsed = Time.now.utc - since
                 return unless elapsed > threshold
 
                 log.warn("[extinction] STALE: level=#{level} has been active > #{threshold} seconds")
                 return unless defined?(Legion::Events)
 
                 Legion::Events.emit('extinction.stale_escalation', {
-                                      level: level, since: last_escalation[:at],
+                                      level: level, since: since,
                                       hours: (elapsed / 3600).round(1)
                                     })
               end

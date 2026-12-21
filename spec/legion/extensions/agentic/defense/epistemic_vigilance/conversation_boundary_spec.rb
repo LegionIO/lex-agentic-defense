@@ -41,6 +41,9 @@ RSpec.describe Legion::Extensions::Agentic::Defense::EpistemicVigilance do
 
   it 'can reject single structured rows without changing the draft or credential checks' do
     expect(described_class.eligible_text?(text: 'mode=short')).to be(true)
+    expect(described_class.eligible_text?(text: 'mode=one,two,three')).to be(true)
+    expect(described_class.eligible_text?(text: "mode=short\none,two,three")).to be(false)
+    expect(described_class.eligible_result?(text: "mode=short\none,two,three")).to be(true)
     with_boundary(policy: { max_structured_rows: 0 }.freeze) do
       expect(described_class.eligible_text?(text: 'mode=short')).to be(false)
       expect(described_class.eligible_text?(text: 'one,two,three')).to be(false)

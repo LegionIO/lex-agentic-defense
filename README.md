@@ -44,13 +44,15 @@ Domain consolidation gem for cognitive defense, immunity, and error management. 
 - `Defense::Phantom::Actor::Decay` — every 300s, decays phantom states
 - `Defense::Whirlpool::Actor::Tick` — every 60s, ticks whirlpool detection
 
-## Safety Note
+## Containment
 
-`Defense::Extinction` level 4 is **irreversible** and triggers cryptographic erasure. Level escalation requires authority-gated governance approval.
+`Legion::Extensions::Agentic::Defense::Extinction` checks the supplied authority against the current level for de-escalation and the requested level for escalation. The caller must authenticate that authority. Level 4 is **irreversible**.
 
-The local `extinction_state` row is installation-wide. Run the registered local migrations before enabling durable containment. The `revision` column changes on each successful write, including a temporary restriction followed by a return to the original level. A stale writer must reload the latest state before retrying an authorized change.
+An `escalated: true` result means the protocol accepted the transition. Check `effects` for the outcome of mesh isolation and, at level 4, erasure, worker termination and Apollo propagation. A requested operation still needs confirmation from its provider. Privatecore 0.2.2 provides text screening and has no built-in `erase_all` operation. Without a host supplying that operation, the result includes `erasure: :unavailable`.
 
-### Conversational evidence
+The local `extinction_state` row is installation-wide. Run the registered local migrations before enabling durable containment. `Legion::Data::Model::Local::Extinction::State` reads and writes through the active SQLite connection. The `revision` column changes on each successful write, including a temporary restriction followed by a return to the original level. A stale writer must reload the latest state before retrying an authorized change. Status and monitoring refresh from the store so they observe transitions made by other clients.
+
+## Conversational evidence
 
 ```ruby
 require 'legion/extensions/agentic/defense/epistemic_vigilance'
@@ -70,7 +72,7 @@ Each check returns a boolean and scans the entire value locally. Credential and 
 
 ## Settings
 
-Standalone and hosted calls read `extensions.agentic.defense`. Partial settings inherit the defaults in [settings.rb](lib/legion/extensions/agentic/defense/settings.rb). This example shows the defaults.
+Standalone and hosted calls read `extensions.agentic.defense`. Defense registers its [defaults](lib/legion/extensions/agentic/defense/settings.rb) when loaded. Partial overrides and configuration reloads retain the other defaults.
 
 ```json
 {
@@ -106,12 +108,15 @@ The containment monitor checks for stale escalation after 86,400 seconds by defa
 gem 'lex-agentic-defense'
 ```
 
+Version 0.1.13 requires Ruby 3.4 or newer, `legion-data` 1.11.12 or newer and `lex-privatecore` 0.2.2 or newer.
+
 ## Development
 
 ```bash
 bundle install
-bundle exec rspec
-bundle exec rubocop
+mkdir -p tmp
+bundle exec rspec --format json --out tmp/rspec_results.json --format progress --out tmp/rspec_progress.txt
+bundle exec rubocop -A
 ```
 
 ## License

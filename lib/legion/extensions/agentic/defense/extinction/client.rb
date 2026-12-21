@@ -10,10 +10,10 @@ module Legion
       module Defense
         module Extinction
           class Client
-            include Runners::Extinction
+            include Legion::Extensions::Agentic::Defense::Extinction::Runners::Extinction
 
             def initialize(**)
-              @protocol_state = Helpers::ProtocolState.new
+              @protocol_state = Legion::Extensions::Agentic::Defense::Extinction::Helpers::ProtocolState.new
             end
 
             private

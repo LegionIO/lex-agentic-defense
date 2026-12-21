@@ -11,7 +11,7 @@ jobs:
     uses: LegionIO/.github/.github/workflows/ci.yml@main
     with:
       companion-gems: >-
-        ${{ github.event_name == 'pull_request' && '{"lex-privatecore":{"repository":"LegionIO/lex-privatecore","ref":"89d56957439247af7f1290bb5735e25c6238ed8e"}}' || '{}' }}
+        ${{ github.event_name == 'pull_request' && '{"legion-data":{"repository":"LegionIO/legion-data","ref":"2601e545317ed7a2fdde0c647852da008237b43a"},"lex-privatecore":{"repository":"LegionIO/lex-privatecore","ref":"63d3d07926bc159ce3537f57922a7d846a37d4c3"}}' || '{}' }}
 
   excluded-files:
     uses: LegionIO/.github/.github/workflows/excluded-files.yml@main
@@ -20,7 +20,7 @@ jobs:
     uses: LegionIO/.github/.github/workflows/security-scan.yml@main
     with:
       companion-gems: >-
-        ${{ github.event_name == 'pull_request' && '{"lex-privatecore":{"repository":"LegionIO/lex-privatecore","ref":"89d56957439247af7f1290bb5735e25c6238ed8e"}}' || '{}' }}
+        ${{ github.event_name == 'pull_request' && '{"legion-data":{"repository":"LegionIO/legion-data","ref":"2601e545317ed7a2fdde0c647852da008237b43a"},"lex-privatecore":{"repository":"LegionIO/lex-privatecore","ref":"63d3d07926bc159ce3537f57922a7d846a37d4c3"}}' || '{}' }}
 
   version-changelog:
     uses: LegionIO/.github/.github/workflows/version-changelog.yml@main

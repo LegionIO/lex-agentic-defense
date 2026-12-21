@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,7 +9,7 @@ module Legion
         module Phantom
           module Helpers
             class PhantomEngine
-              include Legion::Extensions::Helpers::Lex
+              include Legion::Logging::Helper
 
               def initialize
                 @phantoms = {}
