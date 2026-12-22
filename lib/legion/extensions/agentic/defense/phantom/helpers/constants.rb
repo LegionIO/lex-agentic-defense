@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/extensions/agentic/defense/settings'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,19 +9,8 @@ module Legion
         module Phantom
           module Helpers
             module Constants
-              MAX_PHANTOMS = 100
-              INITIAL_INTENSITY = 0.8
-              INTENSITY_DECAY   = 0.05
-              MIN_INTENSITY     = 0.01
-
               PHANTOM_STATES = %i[acute adapting residual resolved].freeze
               TRIGGER_TYPES  = %i[stimulus_match contextual_association temporal_pattern habitual].freeze
-
-              STATE_THRESHOLDS = {
-                acute:    0.6,
-                adapting: 0.3,
-                residual: MIN_INTENSITY
-              }.freeze
 
               PHANTOM_LABELS = {
                 acute:    'Active phantom — strong ghost signals firing',
@@ -35,15 +26,12 @@ module Legion
               end
 
               def state_for(intensity)
-                if intensity >= STATE_THRESHOLDS[:acute]
-                  :acute
-                elsif intensity >= STATE_THRESHOLDS[:adapting]
-                  :adapting
-                elsif intensity > MIN_INTENSITY
-                  :residual
-                else
-                  :resolved
-                end
+                config = Legion::Extensions::Agentic::Defense.settings[:phantom]
+                return :resolved if intensity <= config[:min_intensity].clamp(0.0, 1.0)
+                return :acute if intensity >= config[:state_thresholds][:acute]
+                return :adapting if intensity >= config[:state_thresholds][:adapting]
+
+                :residual
               end
             end
           end

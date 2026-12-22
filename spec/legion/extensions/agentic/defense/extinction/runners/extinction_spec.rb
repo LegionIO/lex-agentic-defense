@@ -31,6 +31,8 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Runners::Extinc
       result = client.escalate(level: 4, authority: :physical_keyholders, reason: 'final')
       expect(result[:escalated]).to be true
       expect(result[:info][:reversible]).to be false
+      expect(result[:info]).to be_frozen
+      expect(result[:effects]).to include(erasure: :unavailable, mesh_isolation: :unavailable, workers: :unavailable)
     end
   end
 
@@ -68,7 +70,7 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Runners::Extinc
       client.escalate(level: 1, authority: :governance_council, reason: 'test')
     end
 
-    it 'triggers cryptographic erasure at level 4' do
+    it 'requests erasure at level 4 only when an erasure hook is installed' do
       events = Module.new { def self.emit(*, **); end }
       stub_const('Legion::Events', events)
       pc_mod = Module.new { def self.erase_all; end }
@@ -78,7 +80,24 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Runners::Extinc
       client.escalate(level: 2, authority: :governance_council, reason: 's2')
       client.escalate(level: 3, authority: :council_plus_executive, reason: 's3')
       expect(pc_mod).to receive(:erase_all)
-      client.escalate(level: 4, authority: :physical_keyholders, reason: 'final')
+      result = client.escalate(level: 4, authority: :physical_keyholders, reason: 'final')
+      expect(result[:effects][:erasure]).to eq(:requested)
+    end
+
+    it 'reports failed erasure without reversing an accepted containment level' do
+      pc_mod = Module.new { def self.erase_all = raise(IOError, 'unavailable') }
+      stub_const('Legion::Extensions::Privatecore::Runners::Privatecore', pc_mod)
+      expect(client).to receive(:handle_exception).with(an_instance_of(IOError), level: :error, operation: :request_erasure)
+
+      result = client.escalate(level: 4, authority: :physical_keyholders, reason: 'final')
+      expect(result[:effects][:erasure]).to eq(:failed)
+      expect(client.extinction_status).to include(current_level: 4, active: true)
+    end
+
+    it 'propagates programming errors from optional hooks' do
+      mesh = Module.new { def self.disconnect = raise(NoMethodError, 'bad receiver') }
+      stub_const('Legion::Extensions::Mesh::Runners::Mesh', mesh)
+      expect { client.escalate(level: 1, authority: :governance_council, reason: 'isolate') }.to raise_error(NoMethodError, /bad receiver/)
     end
 
     it 'propagates Apollo erasure on level 4' do
@@ -88,17 +107,19 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Runners::Extinc
       stub_const('Legion::Extensions::Privatecore::Runners::Privatecore', pc_mod)
 
       apollo_runner = Module.new do
-        def handle_erasure_request(agent_id:, **)
+        def self.handle_erasure_request(agent_id:, **)
           { deleted: 1, redacted: 0, agent_id: agent_id }
         end
       end
       stub_const('Legion::Extensions::Apollo::Runners::Knowledge', apollo_runner)
+      expect(apollo_runner).to receive(:handle_erasure_request).with(agent_id: 'system:extinction').and_call_original
 
       client.escalate(level: 1, authority: :governance_council, reason: 's1')
       client.escalate(level: 2, authority: :governance_council, reason: 's2')
       client.escalate(level: 3, authority: :council_plus_executive, reason: 's3')
       result = client.escalate(level: 4, authority: :physical_keyholders, reason: 'final')
       expect(result[:escalated]).to be true
+      expect(result[:effects][:apollo]).to eq(:requested)
     end
 
     it 'uses Apollo client when it is available for level 4 erasure' do
@@ -122,6 +143,23 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Extinction::Runners::Extinc
   end
 
   describe '#monitor_protocol' do
+    it 'uses the live stale delay without extending an active escalation or changing its timestamp' do
+      client.escalate(level: 1, authority: :governance_council, reason: 'test')
+      since = client.send(:protocol_state).history.last[:at]
+      allow(Time).to receive(:now).and_return(since + 1800)
+      events = Module.new { def self.emit(*, **); end }
+      stub_const('Legion::Events', events)
+      expect(events).to receive(:emit).once.with('extinction.stale_escalation', { level: 1, since: since, hours: 0.5 })
+
+      [nil, 0, 0.5, '600', 1800, 86_401, 600].each do |delay|
+        policy = { stale_after_seconds: delay, history_limit: 0 }
+        Legion::Settings.with_overlay(extensions: { agentic: { defense: { extinction: policy } } }) do
+          expect(client.monitor_protocol).to include(active: true, current_level: 1)
+        end
+      end
+      client.monitor_protocol
+    end
+
     it 'returns status hash at level 0' do
       result = client.monitor_protocol
       expect(result[:current_level]).to eq(0)

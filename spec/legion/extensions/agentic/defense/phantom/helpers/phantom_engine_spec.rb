@@ -24,18 +24,27 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Phantom::Helpers::PhantomEn
       expect(engine.all_phantoms.size).to eq(1)
     end
 
-    it 'returns nil when MAX_PHANTOMS is reached' do
-      stub_const('Legion::Extensions::Agentic::Defense::Phantom::Helpers::Constants::MAX_PHANTOMS', 2)
-      engine.register_removal(capability_name: 'cap1')
-      engine.register_removal(capability_name: 'cap2')
-      result = engine.register_removal(capability_name: 'cap3')
-      expect(result).to be_nil
+    it 'rejects new entries at the configured limit without losing existing phantoms' do
+      Legion::Settings.with_overlay(extensions: { agentic: { defense: { phantom: { max_phantoms: 2 } } } }) do
+        engine.register_removal(capability_name: 'cap1')
+        engine.register_removal(capability_name: 'cap2')
+        expect(engine.register_removal(capability_name: 'cap3')).to be_nil
+      end
+      expect(engine.register_removal(capability_name: 'cap3')).not_to be_nil
+      expect(engine.all_phantoms.size).to eq(3)
     end
 
-    it 'allows up to MAX_PHANTOMS registrations' do
-      stub_const('Legion::Extensions::Agentic::Defense::Phantom::Helpers::Constants::MAX_PHANTOMS', 3)
-      3.times { |i| engine.register_removal(capability_name: "cap_#{i}") }
-      expect(engine.all_phantoms.size).to eq(3)
+    it 'allows registrations up to the cap and applies live ranking limits' do
+      config = { max_phantoms: 3, report_limit: 1 }
+      Legion::Settings.with_overlay(extensions: { agentic: { defense: { phantom: config } } }) do
+        3.times { |i| engine.register_removal(capability_name: "cap_#{i}") }
+        engine.process_stimulus(stimulus: 'sample')
+        expect(engine.all_phantoms.size).to eq(3)
+        expect(engine.most_persistent.size).to eq(1)
+        expect(engine.recently_triggered.size).to eq(1)
+        expect(engine.most_persistent(limit: 2).size).to eq(2)
+        expect(engine.recently_triggered(limit: 0)).to be_empty
+      end
     end
   end
 
@@ -84,11 +93,12 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Phantom::Helpers::PhantomEn
     end
 
     it 'returns count of newly resolved phantoms' do
-      stub_const('Legion::Extensions::Agentic::Defense::Phantom::Helpers::Constants::INITIAL_INTENSITY', Legion::Extensions::Agentic::Defense::Phantom::Helpers::Constants::MIN_INTENSITY)
-      engine2 = described_class.new
-      engine2.register_removal(capability_name: 'cap_at_min')
-      count = engine2.decay_all!
-      expect(count).to be >= 0
+      config = { initial_intensity: 0.06, min_intensity: 0.01 }
+      Legion::Settings.with_overlay(extensions: { agentic: { defense: { phantom: config } } }) do
+        engine.register_removal(capability_name: 'cap_near_min')
+        expect(engine.decay_all!).to eq(1)
+        expect(engine.active_phantoms.size).to eq(1)
+      end
     end
   end
 

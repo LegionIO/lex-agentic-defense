@@ -12,10 +12,10 @@ module Legion
       module Defense
         module Phantom
           class Client
-            include Runners::CognitivePhantom
+            include Legion::Extensions::Agentic::Defense::Phantom::Runners::CognitivePhantom
 
             def initialize(**)
-              @phantom_engine = Helpers::PhantomEngine.new
+              @phantom_engine = Legion::Extensions::Agentic::Defense::Phantom::Helpers::PhantomEngine.new
             end
 
             private

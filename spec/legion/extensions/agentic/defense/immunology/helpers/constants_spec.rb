@@ -1,72 +1,33 @@
 # frozen_string_literal: true
 
 RSpec.describe Legion::Extensions::Agentic::Defense::Immunology::Helpers::Constants do
-  describe 'DEFAULT_RESISTANCE' do
-    it 'is 0.5' do
-      expect(described_class::DEFAULT_RESISTANCE).to eq(0.5)
-    end
-  end
-
-  describe 'RESISTANCE_BOOST' do
-    it 'is 0.1' do
-      expect(described_class::RESISTANCE_BOOST).to eq(0.1)
-    end
-  end
-
-  describe 'RESISTANCE_DECAY' do
-    it 'is 0.02' do
-      expect(described_class::RESISTANCE_DECAY).to eq(0.02)
-    end
-  end
-
-  describe 'MAX_THREATS' do
-    it 'is 500' do
-      expect(described_class::MAX_THREATS).to eq(500)
-    end
-  end
-
-  describe 'MAX_ANTIBODIES' do
-    it 'is 200' do
-      expect(described_class::MAX_ANTIBODIES).to eq(200)
+  describe 'immunology defaults' do
+    it 'retains the original resistance settings and storage limits' do
+      expect(Legion::Extensions::Agentic::Defense.default_settings[:immunology]).to include(
+        initial_resistance: 0.5, resistance_boost: 0.1, resistance_decay: 0.02, max_threats: 500, max_antibodies: 200
+      )
     end
   end
 
   describe 'THREAT_LABELS' do
-    it 'labels 0.9 as critical' do
-      label = described_class::THREAT_LABELS.find { |r, _| r.cover?(0.9) }&.last
-      expect(label).to eq(:critical)
-    end
-
-    it 'labels 0.7 as severe' do
-      label = described_class::THREAT_LABELS.find { |r, _| r.cover?(0.7) }&.last
-      expect(label).to eq(:severe)
-    end
-
-    it 'labels 0.5 as moderate' do
-      label = described_class::THREAT_LABELS.find { |r, _| r.cover?(0.5) }&.last
-      expect(label).to eq(:moderate)
-    end
-
-    it 'labels 0.3 as low' do
-      label = described_class::THREAT_LABELS.find { |r, _| r.cover?(0.3) }&.last
-      expect(label).to eq(:low)
-    end
-
-    it 'labels 0.1 as negligible' do
-      label = described_class::THREAT_LABELS.find { |r, _| r.cover?(0.1) }&.last
-      expect(label).to eq(:negligible)
+    { 0.9 => :critical, 0.7 => :severe, 0.5 => :moderate, 0.3 => :low, 0.1 => :negligible }.each do |score, label|
+      it "labels #{score} as #{label}" do
+        threat = Legion::Extensions::Agentic::Defense::Immunology::Helpers::Threat.new(
+          source: 'test', tactic: :gaslighting, content_hash: 'fixture', threat_level: score
+        )
+        expect(threat.threat_label).to eq(label)
+      end
     end
   end
 
   describe 'IMMUNITY_LABELS' do
-    it 'labels 0.9 as immune' do
-      label = described_class::IMMUNITY_LABELS.find { |r, _| r.cover?(0.9) }&.last
-      expect(label).to eq(:immune)
-    end
-
-    it 'labels 0.1 as compromised' do
-      label = described_class::IMMUNITY_LABELS.find { |r, _| r.cover?(0.1) }&.last
-      expect(label).to eq(:compromised)
+    { 0.9 => :immune, 0.7 => :resistant, 0.5 => :normal, 0.3 => :vulnerable, 0.1 => :compromised }.each do |score, label|
+      it "labels #{score} as #{label}" do
+        config = { initial_resistance: score, resistance_weight: 1 }
+        Legion::Settings.with_overlay(extensions: { agentic: { defense: { immunology: config } } }) do
+          expect(Legion::Extensions::Agentic::Defense::Immunology::Helpers::ImmuneEngine.new.immunity_label).to eq(label)
+        end
+      end
     end
   end
 

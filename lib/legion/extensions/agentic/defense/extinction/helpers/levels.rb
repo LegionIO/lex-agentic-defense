@@ -9,10 +9,10 @@ module Legion
             module Levels
               # Four escalation levels (spec: extinction-protocol-spec.md)
               ESCALATION_LEVELS = {
-                1 => { name: :mesh_isolation,       reversible: true,  authority: :governance_council },
-                2 => { name: :forced_sentinel,      reversible: true,  authority: :governance_council },
-                3 => { name: :full_suspension,       reversible: true,  authority: :council_plus_executive },
-                4 => { name: :cryptographic_erasure, reversible: false, authority: :physical_keyholders }
+                1 => { name: :mesh_isolation,       reversible: true,  authority: :governance_council }.freeze,
+                2 => { name: :forced_sentinel,      reversible: true,  authority: :governance_council }.freeze,
+                3 => { name: :full_suspension,       reversible: true,  authority: :council_plus_executive }.freeze,
+                4 => { name: :cryptographic_erasure, reversible: false, authority: :physical_keyholders }.freeze
               }.freeze
 
               VALID_LEVELS = [1, 2, 3, 4].freeze

@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+require 'legion/extensions/agentic/defense/phantom/helpers/phantom_limb'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,25 +10,29 @@ module Legion
         module Phantom
           module Helpers
             class PhantomEngine
-              include Legion::Extensions::Helpers::Lex
+              include Legion::Logging::Helper
 
-              def initialize
+              def initialize(**)
                 @phantoms = {}
               end
 
-              def register_removal(capability_name:, capability_domain: :general)
-                if @phantoms.size >= Constants::MAX_PHANTOMS
-                  log.warn("[cognitive_phantom] MAX_PHANTOMS (#{Constants::MAX_PHANTOMS}) reached, skipping #{capability_name}")
+              def register_removal(capability_name:, capability_domain: :general, **)
+                limit = Legion::Extensions::Agentic::Defense.settings[:phantom][:max_phantoms]
+                raise ArgumentError, 'max_phantoms must be a nonnegative integer' unless limit.is_a?(Integer) && limit >= 0
+
+                if @phantoms.size >= limit
+                  log.warn("[cognitive_phantom] registration limit reached limit=#{limit}")
                   return nil
                 end
 
-                limb = PhantomLimb.new(capability_name: capability_name, capability_domain: capability_domain)
+                limb = Legion::Extensions::Agentic::Defense::Phantom::Helpers::PhantomLimb.new(capability_name:   capability_name,
+                                                                                               capability_domain: capability_domain)
                 @phantoms[limb.id] = limb
                 log.info("[cognitive_phantom] registered phantom: capability=#{capability_name} domain=#{capability_domain} id=#{limb.id[0..7]}")
                 limb
               end
 
-              def process_stimulus(stimulus:, domain: :general)
+              def process_stimulus(stimulus:, domain: :general, **)
                 fired = []
                 @phantoms.each_value do |limb|
                   next if limb.resolved?
@@ -46,7 +53,7 @@ module Legion
                 resolve_check!
               end
 
-              def acknowledge(phantom_id:)
+              def acknowledge(phantom_id:, **)
                 limb = @phantoms[phantom_id]
                 return { acknowledged: false, reason: :not_found } unless limb
 
@@ -65,7 +72,9 @@ module Legion
 
               def phantom_activity_report
                 all = @phantoms.values
-                by_state = Constants::PHANTOM_STATES.to_h { |s| [s, all.count { |p| p.state == s }] }
+                states = Legion::Extensions::Agentic::Defense::Phantom::Helpers::Constants::PHANTOM_STATES
+                counts = all.map(&:state).tally
+                by_state = states.to_h { |state| [state, counts.fetch(state, 0)] }
                 {
                   total:             all.size,
                   active:            active_phantoms.size,
@@ -74,11 +83,11 @@ module Legion
                 }
               end
 
-              def most_persistent(limit: 5)
+              def most_persistent(limit: Legion::Extensions::Agentic::Defense.settings[:phantom][:report_limit], **)
                 active_phantoms.sort_by(&:activation_count).last(limit).reverse
               end
 
-              def recently_triggered(limit: 5)
+              def recently_triggered(limit: Legion::Extensions::Agentic::Defense.settings[:phantom][:report_limit], **)
                 active_phantoms
                   .select(&:last_triggered)
                   .sort_by(&:last_triggered)

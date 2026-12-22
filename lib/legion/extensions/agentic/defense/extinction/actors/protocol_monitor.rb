@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require 'legion/extensions/actors/every'
+require 'legion/extensions/agentic/defense/settings'
+require 'legion/extensions/agentic/defense/extinction/runners/extinction'
 
 module Legion
   module Extensions
@@ -18,11 +20,17 @@ module Legion
               end
 
               def time
-                300
+                config = Legion::Extensions::Agentic::Defense.settings
+                limits = config[:extinction] if config.is_a?(Hash)
+                interval = limits[:monitor_interval_seconds] if limits.is_a?(Hash)
+                range = Legion::Extensions::Agentic::Defense::INTERVAL_SECONDS_RANGE
+                interval.is_a?(Integer) && range.cover?(interval) ? interval : range.end
               end
 
               def run_now?
-                false
+                config = Legion::Extensions::Agentic::Defense.settings
+                limits = config[:extinction] if config.is_a?(Hash)
+                limits.is_a?(Hash) && limits[:monitor_on_start] == true
               end
 
               def use_runner?

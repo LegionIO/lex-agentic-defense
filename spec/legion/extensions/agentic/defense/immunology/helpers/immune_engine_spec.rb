@@ -3,9 +3,67 @@
 RSpec.describe Legion::Extensions::Agentic::Defense::Immunology::Helpers::ImmuneEngine do
   subject(:engine) { described_class.new }
 
+  describe 'live immunology settings' do
+    it 'uses the same configured rates for the engine, threats and antibodies' do
+      config = { initial_resistance: 0.25, resistance_boost: 0.4, resistance_decay: 0.1, antibody_reduction: 0.4,
+                 exposure_reduction: 0.2, escalation_step: 0.3 }
+      Legion::Settings.with_overlay(extensions: { agentic: { defense: { immunology: config } } }) do
+        antibody = engine.create_antibody(tactic: :gaslighting, pattern: 'sample', strength: 0.3)
+        threat = engine.detect_threat(source: 'sample', tactic: :gaslighting, content_hash: 'a', threat_level: 0.8)
+        expect(antibody.strength).to eq(0.5)
+        expect(threat.threat_level).to eq(0.6)
+        expect(engine.inoculate(threat_id: threat.id)[:resistance]).to eq(0.45)
+        expect(threat.threat_level).to eq(0.5)
+        threat.escalate!
+        expect(threat.threat_level).to eq(0.8)
+        expect(engine.decay_all[:resistance]).to eq(0.35)
+        expect(antibody.strength).to eq(0.4)
+      end
+      expect(engine.decay_all[:resistance]).to eq(0.33)
+    end
+
+    it 'uses zero rates and independent weights without resetting accumulated state' do
+      antibody = engine.create_antibody(tactic: :gaslighting, pattern: 'known', strength: 0.8)
+      config = { resistance_weight: 0, antibody_strength_weight: 1, resistance_boost: 0, antibody_reduction: 0,
+                 resistance_decay: 0, exposure_reduction: 0 }
+      Legion::Settings.with_overlay(extensions: { agentic: { defense: { immunology: config } } }) do
+        threat = engine.detect_threat(source: 'sample', tactic: :gaslighting, content_hash: 'a')
+        engine.inoculate(threat_id: threat.id)
+        engine.decay_all
+        expect([engine.resistance, antibody.strength, threat.threat_level]).to eq([0.5, 0.8, 0.5])
+        expect(engine.overall_immunity).to eq(0.8)
+        Legion::Settings.with_overlay(extensions: { agentic: { defense: { immunology: { antibody_strength_weight: 0 } } } }) do
+          expect(engine.overall_immunity).to eq(0.1)
+        end
+      end
+      expect(engine.overall_immunity).to eq(0.48)
+    end
+
+    it 'retains the newest threats and evicts weak antibodies after a reduction in capacity' do
+      %i[gaslighting strawman bandwagon].each_with_index do |tactic, index|
+        engine.detect_threat(source: 'sample', tactic: tactic, content_hash: index.to_s)
+        engine.create_antibody(tactic: tactic, pattern: 'sample', strength: index.fdiv(3))
+      end
+
+      config = { max_threats: 2, max_antibodies: 2 }
+      Legion::Settings.with_overlay(extensions: { agentic: { defense: { immunology: config } } }) do
+        engine.create_antibody(tactic: :fear_mongering, pattern: 'new', strength: 0)
+        engine.detect_threat(source: 'sample', tactic: :fear_mongering, content_hash: 'new')
+        expect(engine.threat_history.map { |entry| entry[:content_hash] }).to eq(%w[2 new])
+        expect(engine.vulnerability_report[:covered]).to contain_exactly(:bandwagon, :fear_mongering)
+      end
+
+      Legion::Settings.with_overlay(extensions: { agentic: { defense: { immunology: { max_threats: 0, max_antibodies: 0 } } } }) do
+        expect(engine.create_antibody(tactic: :strawman, pattern: 'sample')).not_to be_nil
+        expect(engine.detect_threat(source: 'sample', tactic: :strawman, content_hash: 'x')).not_to be_nil
+        expect(engine.to_h).to include(threat_count: 0, antibody_count: 0)
+      end
+    end
+  end
+
   describe '#initialize' do
-    it 'starts with DEFAULT_RESISTANCE' do
-      expect(engine.resistance).to eq(Legion::Extensions::Agentic::Defense::Immunology::Helpers::Constants::DEFAULT_RESISTANCE)
+    it 'starts with default resistance' do
+      expect(engine.resistance).to eq(0.5)
     end
 
     it 'starts with inflammatory false' do

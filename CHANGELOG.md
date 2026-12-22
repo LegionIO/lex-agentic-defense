@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.1.13] - 2026-12-18
+
+### Dependencies
+- Require `legion-data` 1.11.12 or later for the connection-scoped Extinction model.
+- Require `legion-logging` 1.5.0 or later for native exception reporting in standalone and hosted use.
+- Require `legion-settings` 1.4.5 or later for registered Defense defaults, partial configuration and reloads.
+
+### Added
+- Add local text admission checks under EpistemicVigilance for conversational observations, multilingual labels and generated drafts. These use the non-networked Privatecore 0.2.2 scanner and grant no permissions.
+- Read `extensions.agentic.defense.conversation_boundary` to tighten text, draft and label budgets and the structured-row limit. Keep existing caller budgets at the defaults.
+- Configure containment history retention, stale-alert delay and monitor interval under `extensions.agentic.defense.extinction`. Preserve existing snapshot validation and authority checks.
+- Read Immunology and Phantom capacities, initial values, decay rates, scoring weights, thresholds and query limits from `extensions.agentic.defense`. Preserve explicit zero values and per-call overrides.
+- Configure the two decay timers independently with `decay_interval_seconds` and `decay_on_start`. The containment monitor accepts `monitor_on_start` for immediate status checks.
+
+### Fixed
+- Register Defense defaults once for hosted and standalone use. Allow the full extension to load without a running LegionIO host.
+- Count mixed key-value and tabular lines together against the conversation row limit, counting each line once.
+- Route Extinction 0.1.1 storage through `Legion::Data::Model::Local::Extinction::State`. Register the migrations for direct clients and check the stored revision after each write.
+- Refresh monitor status and alert timestamps together when another client changes the installation-wide state.
+- Protect authority and reversibility metadata from mutation. Report unavailable or failed escalation effects separately from the accepted containment level.
+- Connect containment state to the existing local database helper, increment a durable revision on writes and refuse stale overwrites. Preserve the installed integer-only de-escalation guard.
+- Reject malformed local history without logging private fields and report storage failures through the framework. The protocol state helper accepts `level:` and `target_level:` keywords.
+- Restore the previously excluded in-memory SQLite persistence suite with scoped fixtures and the registered migration path.
+
 ## [0.1.12] - 2026-10-29
 ### Fixed
 - Reject negative, fractional, missing, and nonnumeric extinction de-escalation targets without releasing containment or mutating protocol history.

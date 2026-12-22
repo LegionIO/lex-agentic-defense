@@ -3,6 +3,24 @@
 RSpec.describe Legion::Extensions::Agentic::Defense::Immunology::Runners::CognitiveImmunology do
   let(:client) { Legion::Extensions::Agentic::Defense::Immunology::Client.new }
 
+  it 'uses nested thresholds and history settings through the public client without overriding explicit inputs' do
+    config = { initial_threat_level: 0.65, initial_antibody_strength: 0.35, antibody_threshold: 0.4, history_limit: 1,
+               threat_thresholds: { critical: 0.65 }, immunity_thresholds: { normal: 0.3 } }
+    Legion::Settings.with_overlay(extensions: { agentic: { defense: { immunology: config } } }) do
+      expect(client.create_antibody(tactic: :gaslighting, pattern: 'sample')[:antibody]).to include(strength: 0.35, effective: false)
+      expect(client.create_antibody(tactic: :strawman, pattern: 'sample', strength: 0)[:antibody][:strength]).to eq(0)
+      threat = client.detect_threat(source: 'sample', tactic: :gaslighting, content_hash: 'a')
+      expect(threat[:threat]).to include(threat_level: 0.65, threat_label: :critical)
+      expect(client.overall_immunity).to include(score: 0.3, label: :normal)
+      explicit = client.detect_threat(source: 'sample', tactic: :strawman, content_hash: 'b', threat_level: 0)
+      expect(explicit[:threat]).to include(threat_level: 0, threat_label: :negligible)
+      expect(client.threat_history[:count]).to eq(1)
+      expect(client.threat_history(limit: 2)[:count]).to eq(2)
+    end
+    expect(client.threat_history[:count]).to eq(2)
+    expect(client.threat_history[:threats].first[:threat_label]).to eq(:severe)
+  end
+
   describe '#detect_threat' do
     it 'returns success true with threat data' do
       result = client.detect_threat(source: 'test', tactic: :gaslighting, content_hash: 'h1')
