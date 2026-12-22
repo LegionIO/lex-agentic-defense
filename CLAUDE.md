@@ -17,7 +17,7 @@ The 15 modules under `Legion::Extensions::Agentic::Defense` handle cognitive def
 | `Bias` | Cognitive bias catalog and de-biasing strategies | `update_bias`, `check_for_bias`, `bias_report` |
 | `Confabulation` | False memory generation detection and claim decay | `register_claim`, `verify_claim`, `flag_confabulation`, `confabulation_report`, `high_risk_claims`, `confabulation_status`, `decay_claims` |
 | `Dissonance` | Cognitive dissonance detection and reduction | `update_dissonance`, `add_belief`, `dissonance_status` |
-| `ErrorMonitoring` | ACC error monitoring — anterior cingulate analog | `update_error_monitoring`, `report_error`, `error_monitoring_status` |
+| `ErrorMonitoring` | Error reports and monitoring state | `update_error_monitoring`, `report_error`, `monitoring_state`, `error_monitoring_stats` |
 | `Extinction` | Normal operation at level 0 and four authority-gated escalation levels | `escalate`, `deescalate`, `extinction_status`, `monitor_protocol`, `check_reversibility` |
 | `Avalanche` | Cascading cognitive failure detection | `trigger`, `terrain_status` |
 | `Whirlpool` | Circular/recursive thought pattern detection | `tick_all`, `vortex_report` |
