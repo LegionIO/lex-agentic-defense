@@ -18,6 +18,7 @@ module Legion
               include Legion::Data::Helper
 
               def escalate(level:, authority:, reason:, **)
+                log.debug { "action=escalate target=#{level}" }
                 result = protocol_state.escalate(level: level, authority: authority, reason: reason)
                 case result
                 when :escalated
@@ -25,21 +26,23 @@ module Legion
                   log.warn("[extinction] ESCALATED: level=#{level} name=#{info[:name]} authority=#{authority}")
                   effects = enforce_escalation_effects(level: level)
                   emit_escalation_event(level: level, authority: authority, reason: reason)
+                  log.info { "action=escalate level=#{level} mesh_isolation=#{effects[:mesh_isolation]}" }
                   { escalated: true, level: level, info: info, effects: effects }
                 else
-                  log.debug("[extinction] escalation denied: level=#{level} reason=#{result}")
+                  log.warn("[extinction] escalation denied: level=#{level} reason=#{result}")
                   { escalated: false, reason: result }
                 end
               end
 
               def deescalate(authority:, reason:, target_level: 0, **)
+                log.debug { "action=deescalate target=#{target_level}" }
                 result = protocol_state.deescalate(target_level: target_level, authority: authority, reason: reason)
                 case result
                 when :deescalated
                   log.info("[extinction] de-escalated: target=#{target_level} authority=#{authority}")
                   { deescalated: true, level: target_level }
                 else
-                  log.debug("[extinction] de-escalation denied: target=#{target_level} reason=#{result}")
+                  log.warn("[extinction] de-escalation denied: target=#{target_level} reason=#{result}")
                   { deescalated: false, reason: result }
                 end
               end
@@ -89,10 +92,12 @@ module Legion
               # The optional Mesh extension does not always provide a disconnect hook.
               def isolate_mesh
                 unless defined?(Legion::Extensions::Mesh::Runners::Mesh) && Legion::Extensions::Mesh::Runners::Mesh.respond_to?(:disconnect)
+                  log.warn('action=isolate_mesh reason=mesh_unavailable')
                   return { mesh_isolation: :unavailable }
                 end
 
                 response = Legion::Extensions::Mesh::Runners::Mesh.disconnect
+                log.warn('action=isolate_mesh reason=disconnect_failed') if response == false
                 { mesh_isolation: response == false ? :failed : :requested }
               rescue IOError, SystemCallError, Sequel::Error => e
                 handle_exception(e, level: :error, operation: :isolate_mesh)
@@ -102,10 +107,14 @@ module Legion
               # Privatecore 0.2.2 supplies the scanner. Only a host with the
               # optional erase_all operation can also process an erasure request.
               def request_erasure
-                return { erasure: :unavailable } unless Legion::Extensions::Privatecore::Runners::Privatecore.respond_to?(:erase_all)
+                unless Legion::Extensions::Privatecore::Runners::Privatecore.respond_to?(:erase_all)
+                  log.warn('action=request_erasure reason=erasure_unavailable')
+                  return { erasure: :unavailable }
+                end
 
                 response = Legion::Extensions::Privatecore::Runners::Privatecore.erase_all
                 failed = response == false || (response.is_a?(Hash) && (response[:error] || response[:success] == false))
+                log.warn('action=request_erasure reason=provider_refused') if failed
                 { erasure: failed ? :failed : :requested }
               rescue IOError, SystemCallError, Sequel::Error => e
                 handle_exception(e, level: :error, operation: :request_erasure)
@@ -113,11 +122,15 @@ module Legion
               end
 
               def terminate_workers
-                return { workers: :unavailable } unless data_connected?
+                unless data_connected?
+                  log.warn('action=terminate_workers reason=data_unavailable')
+                  return { workers: :unavailable }
+                end
 
-                Legion::Data::Model::DigitalWorker.where(lifecycle_state: 'active').update(
+                workers = Legion::Data::Model::DigitalWorker.where(lifecycle_state: 'active').update(
                   lifecycle_state: 'terminated', updated_at: Time.now.utc
                 )
+                log.info { "action=terminate_workers updated=#{workers}" }
                 { workers: :completed }
               rescue Sequel::Error => e
                 handle_exception(e, level: :error, operation: :terminate_workers)
@@ -132,7 +145,10 @@ module Legion
                          elsif defined?(Legion::Extensions::Apollo::Runners::Knowledge)
                            Legion::Extensions::Apollo::Runners::Knowledge
                          end
-                return { apollo: :unavailable } unless target
+                unless target
+                  log.warn('action=propagate_erasure reason=apollo_unavailable')
+                  return { apollo: :unavailable }
+                end
 
                 response = target.handle_erasure_request(agent_id: 'system:extinction')
                 { apollo: response.is_a?(Hash) && !response[:error] ? :requested : :failed }

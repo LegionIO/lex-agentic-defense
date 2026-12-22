@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -8,6 +10,7 @@ module Legion
           module Runners
             module CognitiveWhirlpool
               extend self
+              include Legion::Logging::Helper
 
               include Legion::Extensions::Helpers::Lex if defined?(Legion::Extensions::Helpers::Lex)
 
@@ -23,7 +26,7 @@ module Legion
                 log.info("[cognitive_whirlpool] created vortex id=#{vortex.vortex_id} type=#{vortex_type}")
                 { success: true, vortex: vortex.to_h }
               rescue ArgumentError => e
-                log.warn("[cognitive_whirlpool] create_vortex failed: #{e.message}")
+                handle_exception(e, level: :warn, operation: :create_vortex)
                 { success: false, error: e.message }
               end
 
@@ -39,7 +42,7 @@ module Legion
                 log.info("[cognitive_whirlpool] injected thought=#{result[:thought_id]} into vortex=#{vortex_id}")
                 result.merge(success: true)
               rescue ArgumentError => e
-                log.warn("[cognitive_whirlpool] inject_thought failed: #{e.message}")
+                handle_exception(e, level: :warn, operation: :inject_thought)
                 { success: false, error: e.message }
               end
 
@@ -49,7 +52,7 @@ module Legion
                 log.debug("[cognitive_whirlpool] tick: vortices=#{result[:ticked]}")
                 result.merge(success: true)
               rescue ArgumentError => e
-                log.warn("[cognitive_whirlpool] tick_all failed: #{e.message}")
+                handle_exception(e, level: :warn, operation: :tick_all)
                 { success: false, error: e.message }
               end
 
@@ -59,7 +62,7 @@ module Legion
                 log.debug("[cognitive_whirlpool] dissipate: removed=#{result[:dissipated]} remaining=#{result[:remaining]}")
                 result.merge(success: true)
               rescue ArgumentError => e
-                log.warn("[cognitive_whirlpool] dissipate_all failed: #{e.message}")
+                handle_exception(e, level: :warn, operation: :dissipate_all)
                 { success: false, error: e.message }
               end
 
@@ -69,7 +72,7 @@ module Legion
                 log.debug("[cognitive_whirlpool] report: vortices=#{report[:total_vortices]}")
                 report.merge(success: true)
               rescue ArgumentError => e
-                log.warn("[cognitive_whirlpool] vortex_report failed: #{e.message}")
+                handle_exception(e, level: :warn, operation: :vortex_report)
                 { success: false, error: e.message }
               end
 
@@ -79,17 +82,21 @@ module Legion
                 log.debug("[cognitive_whirlpool] deepest: count=#{vortices.size}")
                 { success: true, vortices: vortices }
               rescue ArgumentError => e
-                log.warn("[cognitive_whirlpool] deepest_vortices failed: #{e.message}")
+                handle_exception(e, level: :warn, operation: :deepest_vortices)
                 { success: false, error: e.message }
               end
 
               def remove_vortex(vortex_id:, engine: nil, **)
                 eng = engine || default_engine
                 result = eng.remove_vortex(vortex_id)
-                log.debug("[cognitive_whirlpool] removed vortex=#{vortex_id}")
+                if result[:removed].positive?
+                  log.info { "action=remove_vortex vortex_id=#{vortex_id}" }
+                else
+                  log.warn { "action=remove_vortex vortex_id=#{vortex_id} reason=not_found" }
+                end
                 result.merge(success: true)
               rescue ArgumentError => e
-                log.warn("[cognitive_whirlpool] remove_vortex failed: #{e.message}")
+                handle_exception(e, level: :warn, operation: :remove_vortex)
                 { success: false, error: e.message }
               end
 
@@ -99,7 +106,7 @@ module Legion
                 log.info('[cognitive_whirlpool] engine cleared')
                 result.merge(success: true)
               rescue ArgumentError => e
-                log.warn("[cognitive_whirlpool] clear_engine failed: #{e.message}")
+                handle_exception(e, level: :warn, operation: :clear_engine)
                 { success: false, error: e.message }
               end
 

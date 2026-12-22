@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,19 +9,24 @@ module Legion
         module EpistemicVigilance
           module Runners
             module EpistemicVigilance
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               def register_epistemic_source(name:, domain:, **)
                 result = engine.register_source(name: name, domain: domain)
-                log.info("[epistemic_vigilance] registered source name=#{name} domain=#{domain} id=#{result[:id]}")
+                log.info("[epistemic_vigilance] registered source domain=#{domain} id=#{result[:id]}")
                 result
               end
 
               def submit_epistemic_claim(content:, source_id:, domain:, initial_confidence: 0.5, **)
                 result = engine.submit_claim(content: content, source_id: source_id, domain: domain,
                                              initial_confidence: initial_confidence)
-                log.debug("[epistemic_vigilance] claim submitted domain=#{domain} verdict=#{result.dig(:assessment, :recommended_verdict)}")
+                if result[:claim]
+                  log.info do
+                    "action=submit_epistemic_claim claim_id=#{result[:claim][:id]} verdict=#{result[:assessment][:recommended_verdict]}"
+                  end
+                end
                 result
               end
 
@@ -31,19 +38,19 @@ module Legion
 
               def support_epistemic_claim(claim_id:, **)
                 result = engine.support_claim(claim_id: claim_id)
-                log.debug("[epistemic_vigilance] support claim_id=#{claim_id} confidence=#{result[:confidence]&.round(3)}")
+                log.info { "[epistemic_vigilance] support claim_id=#{claim_id} confidence=#{result[:confidence]&.round(3)}" } unless result[:error]
                 result
               end
 
               def challenge_epistemic_claim(claim_id:, **)
                 result = engine.challenge_claim(claim_id: claim_id)
-                log.debug("[epistemic_vigilance] challenge claim_id=#{claim_id} confidence=#{result[:confidence]&.round(3)}")
+                log.info { "[epistemic_vigilance] challenge claim_id=#{claim_id} confidence=#{result[:confidence]&.round(3)}" } unless result[:error]
                 result
               end
 
               def adjudicate_epistemic_claim(claim_id:, verdict:, **)
                 result = engine.adjudicate_claim(claim_id: claim_id, verdict: verdict)
-                log.info("[epistemic_vigilance] adjudicate claim_id=#{claim_id} verdict=#{verdict}")
+                log.info { "action=adjudicate_epistemic_claim claim_id=#{claim_id} verdict=#{verdict}" } if result && !result[:error]
                 result
               end
 
@@ -74,7 +81,9 @@ module Legion
               end
 
               def epistemic_vigilance_stats(**)
-                engine.to_h
+                status = engine.to_h
+                log.debug { "action=epistemic_vigilance_stats sources=#{status[:sources_count]} claims=#{status[:claims_count]}" }
+                status
               end
 
               private

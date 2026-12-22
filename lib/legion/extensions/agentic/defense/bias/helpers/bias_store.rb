@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,8 @@ module Legion
         module Bias
           module Helpers
             class BiasStore
+              include Legion::Logging::Helper
+
               def initialize
                 @events  = []
                 @anchors = {} # domain -> array of { value:, influence:, recorded_at: }
@@ -14,6 +18,7 @@ module Legion
 
               def record(event)
                 @events << event
+                log.debug { "action=record events=#{@events.size} limit=#{Constants::MAX_BIAS_EVENTS}" }
                 @events.shift while @events.size > Constants::MAX_BIAS_EVENTS
                 event
               end

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Dissonance
           module Helpers
             class DissonanceModel
+              include Legion::Logging::Helper
               include Constants
 
               attr_reader :beliefs, :events, :stress
@@ -148,6 +151,7 @@ module Legion
 
               def prune_beliefs
                 oldest = @beliefs.values.min_by(&:created_at)
+                log.debug { "action=prune_beliefs expired_id=#{oldest&.id}" }
                 @beliefs.delete(oldest.id) if oldest
               end
             end

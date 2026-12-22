@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Bias
           module Helpers
             class BiasDetector
+              include Legion::Logging::Helper
               include Constants
 
               def initialize
@@ -80,6 +83,7 @@ module Legion
                 alpha   = Constants::SUSCEPTIBILITY_ALPHA
                 signal  = detected ? 1.0 : 0.0
                 current = @susceptibility[bias_type]
+                log.debug { "action=update_susceptibility type=#{bias_type} detected=#{detected} previous=#{current}" }
                 @susceptibility[bias_type] = ((alpha * signal) + ((1.0 - alpha) * current)).clamp(0.0, 1.0)
               end
 

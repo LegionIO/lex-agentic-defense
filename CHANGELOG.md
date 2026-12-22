@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.14] - 2026-12-22
+
+### Added
+- Trace actor schedules, text admission decisions, capacity checks and state changes through the framework logger in standalone and hosted Defense.
+- Report containment refusals, unavailable effects and invalid inputs at warning level. Keep native object IDs in successful outcomes and exclude screened text from admission messages.
+
 ## [0.1.13] - 2026-12-18
 
 ### Dependencies

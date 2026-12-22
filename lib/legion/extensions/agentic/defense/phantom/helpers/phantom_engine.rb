@@ -28,7 +28,7 @@ module Legion
                 limb = Legion::Extensions::Agentic::Defense::Phantom::Helpers::PhantomLimb.new(capability_name:   capability_name,
                                                                                                capability_domain: capability_domain)
                 @phantoms[limb.id] = limb
-                log.info("[cognitive_phantom] registered phantom: capability=#{capability_name} domain=#{capability_domain} id=#{limb.id[0..7]}")
+                log.info("[cognitive_phantom] registered phantom: capability=#{capability_name} domain=#{capability_domain} id=#{limb.id}")
                 limb
               end
 
@@ -58,7 +58,7 @@ module Legion
                 return { acknowledged: false, reason: :not_found } unless limb
 
                 limb.adapt!
-                log.info("[cognitive_phantom] acknowledged phantom id=#{phantom_id[0..7]} intensity=#{limb.intensity.round(3)} state=#{limb.state}")
+                log.info("[cognitive_phantom] acknowledged phantom id=#{phantom_id} intensity=#{limb.intensity.round(3)} state=#{limb.state}")
                 { acknowledged: true, phantom_id: phantom_id, state: limb.state, intensity: limb.intensity }
               end
 

@@ -52,19 +52,24 @@ module Legion
 
               def eligible_text?(text:, max_bytes: UNSPECIFIED, **)
                 value = screened_text(text: text, max_bytes: max_bytes, field: :text_bytes)
-                !value.nil? && PASTED.none? { |pattern| pattern.match?(value) }
+                accepted = !value.nil? && PASTED.none? { |pattern| pattern.match?(value) }
+                log.debug { "action=eligible_text accepted=#{accepted}" }
+                accepted
               end
 
               def eligible_result?(text:, max_bytes: UNSPECIFIED, **)
-                !screened_text(text: text, max_bytes: max_bytes, field: :result_bytes).nil?
+                accepted = !screened_text(text: text, max_bytes: max_bytes, field: :result_bytes).nil?
+                log.debug { "action=eligible_result accepted=#{accepted}" }
+                accepted
               end
 
               def safe_label?(text:, max_bytes: UNSPECIFIED, **)
                 value = screened_text(text: text, max_bytes: max_bytes, field: :label_bytes)
-                return false unless value&.match?(/[\p{L}\p{N}]/)
-                return false if value.match?(%r{[\r\n\t<>{}\[\]\x60@\\]|://|(?:^| )/(?:home|Users)/}i)
-
-                PASTED.none? { |pattern| pattern.match?(value) }
+                accepted = !value.nil? && value.match?(/[\p{L}\p{N}]/) &&
+                           !value.match?(%r{[\r\n\t<>{}\[\]\x60@\\]|://|(?:^| )/(?:home|Users)/}i) &&
+                           PASTED.none? { |pattern| pattern.match?(value) }
+                log.debug { "action=safe_label accepted=#{accepted}" }
+                accepted
               end
 
               private
@@ -75,27 +80,51 @@ module Legion
 
               def screened_text(text:, max_bytes:, field:)
                 config = Legion::Extensions::Agentic::Defense.settings
-                return unless config.is_a?(Hash)
+                unless config.is_a?(Hash)
+                  log.warn('action=screened_text reason=invalid_configuration')
+                  return
+                end
 
                 limits = config[:conversation_boundary]
                 ranges = Legion::Extensions::Agentic::Defense::CONVERSATION_RANGES
-                return unless valid_limits?(limits: limits, ranges: ranges)
+                unless valid_limits?(limits: limits, ranges: ranges)
+                  log.warn('action=screened_text reason=invalid_limits')
+                  return
+                end
 
                 # Existing callers have their own budgets, including 320-byte
                 # preference values. A tighter deployment policy caps those too.
                 limit = limits[field]
                 unless max_bytes.equal?(UNSPECIFIED)
-                  return unless max_bytes.is_a?(Integer) && max_bytes.positive?
+                  unless max_bytes.is_a?(Integer) && max_bytes.positive?
+                    log.warn('action=screened_text reason=invalid_budget')
+                    return
+                  end
 
                   limit = limit == ranges[field].end ? max_bytes : [limit, max_bytes].min
                 end
-                return unless Legion::Extensions::Privatecore::Helpers::PrivateText.eligible?(text: text, max_bytes: limit)
+                unless Legion::Extensions::Privatecore::Helpers::PrivateText.eligible?(text: text, max_bytes: limit)
+                  log.debug('action=screened_text reason=private_text_rejected')
+                  return
+                end
 
                 value = text.unicode_normalize(:nfkc).delete("\uFE0E\uFE0F")
-                return if AUTHORITY.match?(value)
-                return if field == :text_bytes && structured_dump?(value: value, max_rows: limits[:max_structured_rows])
+                if AUTHORITY.match?(value)
+                  log.warn('action=screened_text reason=authority_instruction')
+                  return
+                end
 
-                value unless CONTROL.any? { |pattern| pattern.match?(value) }
+                if field == :text_bytes && structured_dump?(value: value, max_rows: limits[:max_structured_rows])
+                  log.debug('action=screened_text reason=structured_dump')
+                  return
+                end
+
+                if CONTROL.any? { |pattern| pattern.match?(value) }
+                  log.warn { "action=screened_text field=#{field} reason=control_instruction" }
+                  return
+                end
+
+                value
               end
 
               def structured_dump?(value:, max_rows:)

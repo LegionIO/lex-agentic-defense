@@ -5,7 +5,7 @@ Domain consolidation gem for cognitive defense, immunity, and error management. 
 ## Overview
 
 **Gem**: `lex-agentic-defense`
-**Version**: 0.1.13
+**Version**: 0.1.14
 **Namespace**: `Legion::Extensions::Agentic::Defense`
 
 ## Sub-Modules
@@ -69,6 +69,12 @@ Legion::Extensions::Agentic::Defense::EpistemicVigilance.eligible_result?(text: 
 | `eligible_result?` | 32,768 | Drafts that may include source code, tables and mathematical notation |
 
 Each check returns a boolean and scans the entire value locally. Credential and identifier checks apply in every mode. The results are heuristic. They cannot establish who authored a passage or detect every unsafe instruction. Bind evidence to an authenticated owner and source before use. A successful check grants no permission to invoke a tool or perform an action.
+
+## Operational logging
+
+Defense uses `Legion::Logging` and the host's current log level. At `debug`, look for the actor's runner and interval, the text admission decision and the capacity or threshold a helper checked. At `info`, use the complete claim, transition or response ID to follow a state change. A `warn` identifies a refused operation, invalid input or failed effect.
+
+For example, `action=screened_text` gives the reason for rejecting a control instruction without copying the conversation. A containment level can be accepted even when an external effect fails. Check the effect result alongside the escalation message.
 
 ## Settings
 
@@ -152,7 +158,7 @@ Initial values apply when an engine or record is created. Existing records use t
 gem 'lex-agentic-defense'
 ```
 
-Version 0.1.13 requires Ruby 3.4 or newer, `legion-data` 1.11.12 or newer and `lex-privatecore` 0.2.2 or newer.
+Version 0.1.14 requires Ruby 3.4 or newer, `legion-data` 1.11.12 or newer and `lex-privatecore` 0.2.2 or newer.
 
 ## Development
 

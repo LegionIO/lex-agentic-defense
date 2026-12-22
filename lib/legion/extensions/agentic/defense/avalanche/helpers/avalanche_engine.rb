@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Avalanche
           module Helpers
             class AvalancheEngine
+              include Legion::Logging::Helper
               include Constants
 
               attr_reader :snowpacks, :cascade_history
@@ -27,8 +30,10 @@ module Legion
                   stability:     stability
                 )
                 @snowpacks[pack.id] = pack
+                log.info { "action=create_snowpack snowpack_id=#{pack.id} total=#{@snowpacks.size}" }
                 { success: true, snowpack_id: pack.id, snowpack: pack.to_h }
               rescue ArgumentError => e
+                handle_exception(e, level: :warn, operation: :create_snowpack)
                 { success: false, error: e.message }
               end
 
@@ -39,6 +44,7 @@ module Legion
                 pack.destabilize!(force)
                 instability = pack.instability
 
+                log.debug { "action=trigger instability=#{instability} threshold=#{Constants::TRIGGER_THRESHOLD}" }
                 return { success: true, triggered: false, instability: instability, reason: :below_threshold } \
                   if (force + instability) < Constants::TRIGGER_THRESHOLD
 
@@ -50,8 +56,10 @@ module Legion
                   debris:            [pack.content]
                 )
                 record_cascade(cascade)
+                log.info { "action=trigger cascade_id=#{cascade.id} snowpack_id=#{snowpack_id}" }
                 { success: true, triggered: true, cascade_id: cascade.id, cascade: cascade.to_h, instability: instability }
               rescue ArgumentError => e
+                handle_exception(e, level: :warn, operation: :trigger)
                 { success: false, error: e.message }
               end
 
@@ -61,6 +69,7 @@ module Legion
                   pack.accumulate!(rate)
                   count += 1
                 end
+                log.debug { "action=accumulate_all! count=#{count}" }
                 { success: true, packs_accumulated: count, rate: rate }
               end
 
