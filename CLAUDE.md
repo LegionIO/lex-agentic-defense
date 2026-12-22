@@ -1,76 +1,50 @@
 # lex-agentic-defense
 
-**Parent**: `../CLAUDE.md`
-
-## What Is This Gem?
-
-Domain consolidation gem for cognitive defense, immunity, and error management. Bundles 15 sub-modules into one loadable unit under `Legion::Extensions::Agentic::Defense`.
-
-**Gem**: `lex-agentic-defense`
-**Version**: 0.1.9
-**Namespace**: `Legion::Extensions::Agentic::Defense`
+The 15 modules under `Legion::Extensions::Agentic::Defense` handle cognitive defense, immunity and error monitoring. See [the gemspec](lex-agentic-defense.gemspec) for dependency versions and [the README](README.md) for installation and verification.
 
 ## Sub-Modules
 
 | Sub-Module | Purpose | Runner Methods |
 |---|---|---|
-| `Defense::ImmuneResponse` | Reactive immune memory — antigen registration, antibody creation, vaccination, immunity decay | `register_antigen`, `encounter_antigen`, `create_antibody`, `vaccinate`, `escalate_threat`, `de_escalate_threat`, `immunity_for`, `decay_all`, `critical_antigens`, `memory_cells`, `most_threatening`, `strongest_antibodies`, `immune_report`, `immune_status` |
-| `Defense::Immunology` | Proactive threat detection and resistance building; distinct from ImmuneResponse (which is reactive) | `decay_all`, `cognitive_immunology_status`, `register_threat`, `build_resistance` |
-| `Defense::Erosion` | Gradual degradation of outdated beliefs | `weather_all`, `erode_formation`, `erosion_status` |
-| `Defense::Friction` | Resistance to undesired belief or behavior change | `add_friction`, `remove_friction`, `friction_status` |
-| `Defense::Quicksand` | Entrapment patterns — stuck states | `enter_pit`, `escape_pit`, `quicksand_status` |
-| `Defense::Quicksilver` | Rapid adaptive response to threats | `create_droplet`, `pool_status` |
-| `Defense::Phantom` | Phantom cognitive states — residual patterns after removal | `decay_all`, `phantom_status` |
-| `Defense::EpistemicVigilance` | Critical evaluation of incoming information, deception detection | `update_epistemic_vigilance`, `assess_source`, `vigilance_status` |
-| `Defense::Bias` | Cognitive bias catalog and de-biasing strategies | `update_bias`, `register_bias`, `bias_report` |
-| `Defense::Confabulation` | False memory generation detection and claim decay | `register_claim`, `verify_claim`, `flag_confabulation`, `confabulation_report`, `high_risk_claims`, `confabulation_status`, `decay_claims` |
-| `Defense::Dissonance` | Cognitive dissonance detection and reduction | `update_dissonance`, `add_belief`, `dissonance_status` |
-| `Defense::ErrorMonitoring` | ACC error monitoring — anterior cingulate analog | `update_error_monitoring`, `record_error`, `error_monitoring_status` |
-| `Defense::Extinction` | Four-level containment ladder with authority-gated escalation; level 4 triggers cryptographic erasure | `escalate`, `deescalate`, `extinction_status`, `monitor_protocol`, `check_reversibility` |
-| `Defense::Avalanche` | Cascading cognitive failure detection | `detect_avalanche`, `avalanche_status` |
-| `Defense::Whirlpool` | Circular/recursive thought pattern detection | `tick_all`, `whirlpool_status` |
+| `ImmuneResponse` | Reactive antigen and antibody matching | `register_antigen`, `encounter_antigen`, `create_antibody`, `vaccinate`, `escalate_threat`, `de_escalate_threat`, `immunity_for`, `decay_all`, `critical_antigens`, `memory_cells`, `most_threatening`, `strongest_antibodies`, `immune_report`, `immune_status` |
+| `Immunology` | Proactive threat detection and resistance building | `detect_threat`, `inoculate`, `decay_all`, `immune_status` |
+| `Erosion` | Gradual degradation of outdated beliefs | `weather_all`, `erode`, `erosion_report` |
+| `Friction` | Resistance to undesired belief or behavior change | `set_friction`, `attempt_transition`, `friction_report` |
+| `Quicksand` | Entrapment patterns — stuck states | `create_pit`, `attempt_escape`, `quicksand_status` |
+| `Quicksilver` | Rapid adaptive response to threats | `create_droplet`, `quicksilver_status` |
+| `Phantom` | Phantom cognitive states — residual patterns after removal | `decay_all`, `phantom_status` |
+| `EpistemicVigilance` | Critical evaluation of incoming information, deception detection | `update_epistemic_vigilance`, `assess_epistemic_claim`, `source_reliability_report` |
+| `Bias` | Cognitive bias catalog and de-biasing strategies | `update_bias`, `check_for_bias`, `bias_report` |
+| `Confabulation` | False memory generation detection and claim decay | `register_claim`, `verify_claim`, `flag_confabulation`, `confabulation_report`, `high_risk_claims`, `confabulation_status`, `decay_claims` |
+| `Dissonance` | Cognitive dissonance detection and reduction | `update_dissonance`, `add_belief`, `dissonance_status` |
+| `ErrorMonitoring` | ACC error monitoring — anterior cingulate analog | `update_error_monitoring`, `report_error`, `error_monitoring_status` |
+| `Extinction` | Normal operation at level 0 and four authority-gated escalation levels | `escalate`, `deescalate`, `extinction_status`, `monitor_protocol`, `check_reversibility` |
+| `Avalanche` | Cascading cognitive failure detection | `trigger`, `terrain_status` |
+| `Whirlpool` | Circular/recursive thought pattern detection | `tick_all`, `vortex_report` |
 
 ## Actors
 
-All actors extend `Legion::Extensions::Actors::Every` (interval-based).
+These nested timers use `Legion::Extensions::Actors::Every`. Bind the actors explicitly in hosts that only discover top-level actor files.
 
-| Actor | Interval | Target Method |
+| Actor | Default interval | Target Method |
 |---|---|---|
-| `Defense::Bias::Actor::Update` | 60s | `Bias#update_bias` |
-| `Defense::Confabulation::Actor::Decay` | 300s | `Confabulation#decay_claims` |
-| `Defense::Dissonance::Actor::Update` | 300s | `Dissonance#update_dissonance` |
-| `Defense::EpistemicVigilance::Actor::Update` | 300s | `EpistemicVigilance#update_epistemic_vigilance` |
-| `Defense::ErrorMonitoring::Actor::Tick` | 15s | `ErrorMonitoring#update_error_monitoring` |
-| `Defense::Erosion::Actor::Weather` | 600s | `CognitiveErosion#weather_all` |
-| `Defense::Extinction::Actor::ProtocolMonitor` | 300s | `Extinction#monitor_protocol` |
-| `Defense::ImmuneResponse::Actor::Decay` | 300s | `CognitiveImmuneResponse#decay_all` |
-| `Defense::Immunology::Actor::Decay` | 300s | `CognitiveImmunology#decay_all` |
-| `Defense::Phantom::Actor::Decay` | 300s | `CognitivePhantom#decay_all` |
-| `Defense::Whirlpool::Actor::Tick` | 60s | `CognitiveWhirlpool#tick_all` |
-
-## Dependencies
-
-| Gem | Purpose |
-|---|---|
-| `legion-cache` >= 1.3.11 | Cache access |
-| `legion-crypt` >= 1.4.9 | Encryption/Vault (Extinction level 4 erasure path) |
-| `legion-data` >= 1.4.17 | DB (Extinction state migration) |
-| `legion-json` >= 1.2.1 | JSON serialization |
-| `legion-logging` >= 1.3.2 | Logging |
-| `legion-settings` >= 1.3.14 | Settings |
-| `legion-transport` >= 1.3.9 | AMQP |
+| `Legion::Extensions::Agentic::Defense::Bias::Actor::Update` | 60s | `update_bias` |
+| `Legion::Extensions::Agentic::Defense::Confabulation::Actor::Decay` | 300s | `decay_claims` |
+| `Legion::Extensions::Agentic::Defense::Dissonance::Actor::Update` | 300s | `update_dissonance` |
+| `Legion::Extensions::Agentic::Defense::EpistemicVigilance::Actor::Update` | 300s | `update_epistemic_vigilance` |
+| `Legion::Extensions::Agentic::Defense::ErrorMonitoring::Actor::Tick` | 15s | `update_error_monitoring` |
+| `Legion::Extensions::Agentic::Defense::Erosion::Actor::Weather` | 600s | `weather_all` |
+| `Legion::Extensions::Agentic::Defense::Extinction::Actor::ProtocolMonitor` | 300s | `monitor_protocol` |
+| `Legion::Extensions::Agentic::Defense::ImmuneResponse::Actor::Decay` | 300s | `decay_all` |
+| `Legion::Extensions::Agentic::Defense::Immunology::Actor::Decay` | 300s | `decay_all` |
+| `Legion::Extensions::Agentic::Defense::Phantom::Actor::Decay` | 300s | `decay_all` |
+| `Legion::Extensions::Agentic::Defense::Whirlpool::Actor::Tick` | 60s | `tick_all` |
 
 ## Key Architecture Notes
 
-- `Defense::ImmuneResponse` is **reactive** (antigen→antibody matching on encounter). `Defense::Immunology` is **proactive** (builds resistance before threats arrive). They are separate sub-modules.
-- `Defense::Extinction` is safety-critical: level 4 is **irreversible** and triggers: mesh isolation, cryptographic erasure via `lex-privatecore`, termination of all active DigitalWorker records, and Apollo erasure propagation. Level escalation requires authority-gated governance approval.
-- `Defense::Extinction` has a local DB migration: `20260316000040_create_extinction_state`.
-- Stale escalation (level > 0 for >24 hours) emits `extinction.stale_escalation` via `Legion::Events`.
-
-## Development
-
-```bash
-bundle install
-bundle exec rspec        # 0 failures
-bundle exec rubocop      # 0 offenses
-```
+- ImmuneResponse matches antigens against antibodies on encounter. Immunology builds resistance before the next encounter. The `immunology` and `phantom` sections each define `decay_interval_seconds` and `decay_on_start`.
+- [Settings](lib/legion/extensions/agentic/defense/settings.rb) live under `extensions.agentic.defense`. Use `conversation_boundary` to tighten the local text, label, result and row limits. Passing screening grants no execution or data access rights.
+- Extinction uses five states. Level 0 is normal operation. Levels 1 through 4 require the authority declared in [levels.rb](lib/legion/extensions/agentic/defense/extinction/helpers/levels.rb). Authenticate the caller before passing authority. Level 4 is irreversible.
+- A successful transition reports `escalated: true`. Inspect `effects` separately for mesh isolation, erasure, worker termination and Apollo propagation. Privatecore 0.2.2 has no built-in `erase_all` operation. An unavailable provider can leave an effect unconfirmed.
+- Run the registered [local migrations](lib/legion/extensions/agentic/defense/extinction/local_migrations) before using durable state. `Legion::Data::Model::Local::Extinction::State` tracks the installation-wide revision. Reload after a stale write and recheck authorization before retrying.
+- The monitor checks a nonzero level every 300 seconds by default. The default stale threshold is 24 hours. Configure `extinction.monitor_interval_seconds`, `extinction.monitor_on_start` and `extinction.stale_after_seconds` to change scheduling and the `extinction.stale_escalation` alert.

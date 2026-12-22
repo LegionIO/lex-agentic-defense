@@ -24,7 +24,7 @@ Domain consolidation gem for cognitive defense, immunity, and error management. 
 | `Defense::Confabulation` | False memory generation detection and claim decay |
 | `Defense::Dissonance` | Cognitive dissonance detection and reduction |
 | `Defense::ErrorMonitoring` | ACC error monitoring — anterior cingulate analog |
-| `Defense::Extinction` | Four-level containment ladder with authority-gated escalation |
+| `Defense::Extinction` | Normal operation at level 0 and four authority-gated escalation levels |
 | `Defense::Avalanche` | Cascading cognitive failure detection |
 | `Defense::Whirlpool` | Circular/recursive thought pattern detection |
 
