@@ -37,12 +37,22 @@ RSpec.describe Legion::Extensions::Agentic::Defense do
       raise 'missing defaults' unless boundary.safe_label?(text: 'word')
       raise 'ignored cap' if boundary.safe_label?(text: 'words', max_bytes: 320)
 
-      File.write(path, Legion::JSON.dump({ extensions: { agentic: { defense: { conversation_boundary: { text_bytes: 3 } } } } }))
+      original = boundary.conversation_revision
+      extensions = { agentic: { defense: { conversation_boundary: { text_bytes: 3 } } } }
+      File.write(path, Legion::JSON.dump({ extensions: extensions }))
       Legion::Settings.reload!
+      revision = boundary.conversation_revision
+      raise 'stale Defense revision' if original == revision
       raise 'stale settings' if boundary.eligible_text?(text: 'word')
       raise 'defaults lost on reload' unless boundary.safe_label?(text: 'words')
       raise 'stale decay rate' unless immune.decay_all[:resistance] == 0.23
       raise 'stale capacity' unless phantom.register_removal(capability_name: 'two')[:intensity] == 0.8
+
+      extensions[:privatecore] = { private_text: { max_bytes: 2 } }
+      File.write(path, Legion::JSON.dump({ extensions: extensions }))
+      Legion::Settings.reload!
+      raise 'stale Privatecore revision' if revision == boundary.conversation_revision
+      raise 'ignored Privatecore limit' if boundary.eligible_result?(text: 'word')
     RUBY
 
     Dir.mktmpdir do |home|

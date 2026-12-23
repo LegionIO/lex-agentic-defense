@@ -50,6 +50,16 @@ module Legion
                 )\b
               /ix
 
+              # Recompute from both live policies so queued callers can detect
+              # in-place edits. PrivateText distinguishes omission from an invalid nil.
+              def conversation_revision(**)
+                defense = Legion::Extensions::Agentic::Defense.settings
+                privatecore = Legion::Extensions::Privatecore::Helpers::PrivateText.settings
+                boundary = defense[:conversation_boundary] if defense.is_a?(Hash)
+                private_text = privatecore.fetch(:private_text, UNSPECIFIED) if privatecore.is_a?(Hash)
+                [boundary, private_text].hash
+              end
+
               def eligible_text?(text:, max_bytes: UNSPECIFIED, **)
                 value = screened_text(text: text, max_bytes: max_bytes, field: :text_bytes)
                 accepted = !value.nil? && PASTED.none? { |pattern| pattern.match?(value) }

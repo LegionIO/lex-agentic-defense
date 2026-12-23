@@ -70,6 +70,8 @@ Legion::Extensions::Agentic::Defense::EpistemicVigilance.eligible_result?(text: 
 
 Each check returns a boolean and scans the entire value locally. Credential and identifier checks apply in every mode. The results are heuristic. They cannot establish who authored a passage or detect every unsafe instruction. Bind evidence to an authenticated owner and source before use. A successful check grants no permission to invoke a tool or perform an action.
 
+For queued work, capture `Legion::Extensions::Agentic::Defense::EpistemicVigilance.conversation_revision` when screening the text. Compare it again before sending the request and accepting the result. Discard stale work if it changes. This process-local integer reflects the current `conversation_boundary` and Privatecore `private_text` settings. Compare it only within the same process.
+
 ## Operational logging
 
 Defense uses `Legion::Logging` and the host's current log level. At `debug`, look for the actor's runner and interval, the text admission decision and the capacity or threshold a helper checked. At `info`, use the complete claim, transition or response ID to follow a state change. A `warn` identifies a refused operation, invalid input or failed effect.
