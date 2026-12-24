@@ -30,7 +30,7 @@ Domain consolidation gem for cognitive defense, immunity, and error management. 
 
 ## Actors
 
-11 interval-based actors handle autonomous background processing:
+Defense schedules 11 background actors. The intervals below are defaults. Configure positive, finite seconds under `extensions.agentic.defense` before scheduling the actors. The containment monitor has its own bounds.
 
 - `Defense::Bias::Actor::Update` — every 60s, updates bias calibration
 - `Defense::Confabulation::Actor::Decay` — every 300s, decays unverified claims
@@ -87,6 +87,14 @@ Standalone and hosted calls read `extensions.agentic.defense`. Defense registers
   "extensions": {
     "agentic": {
       "defense": {
+        "bias": { "update_interval_seconds": 60 },
+        "confabulation": { "decay_interval_seconds": 300 },
+        "dissonance": { "update_interval_seconds": 300 },
+        "epistemic_vigilance": { "update_interval_seconds": 300 },
+        "erosion": { "weather_interval_seconds": 600 },
+        "error_monitoring": { "tick_interval_seconds": 15 },
+        "immune_response": { "decay_interval_seconds": 300 },
+        "whirlpool": { "tick_interval_seconds": 60 },
         "conversation_boundary": {
           "text_bytes": 8192,
           "result_bytes": 32768,
