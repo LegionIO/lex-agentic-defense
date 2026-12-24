@@ -26,7 +26,7 @@ module Legion
           {
             conversation_boundary: CONVERSATION_RANGES.transform_values(&:end),
             bias: { update_interval_seconds: 60 }, dissonance: { update_interval_seconds: 300 },
-            confabulation: { decay_interval_seconds: 300 }, immune_response: { decay_interval_seconds: 300 },
+            confabulation: { decay_interval_seconds: 300, max_age_seconds: 3600 }, immune_response: { decay_interval_seconds: 300 },
             epistemic_vigilance: { update_interval_seconds: 300 }, erosion: { weather_interval_seconds: 600 },
             error_monitoring: { tick_interval_seconds: 15 }, whirlpool: { tick_interval_seconds: 60 },
             extinction:            {

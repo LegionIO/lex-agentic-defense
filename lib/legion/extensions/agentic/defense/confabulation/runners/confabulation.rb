@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'legion/logging'
+require 'legion/extensions/agentic/defense/settings'
 
 module Legion
   module Extensions
@@ -12,6 +13,9 @@ module Legion
               include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
+
+              UNSPECIFIED = Object.new.freeze
+              private_constant :UNSPECIFIED
 
               def register_claim(content:, claim_type: :factual, confidence: 0.5, evidence_strength: 0.5, **)
                 claim = confabulation_engine.register_claim(
@@ -65,7 +69,15 @@ module Legion
                 { engine: report }
               end
 
-              def decay_claims(max_age_seconds: 3600, **)
+              def decay_claims(max_age_seconds: UNSPECIFIED, **)
+                if max_age_seconds.equal?(UNSPECIFIED)
+                  policy = Legion::Extensions::Agentic::Defense.settings[:confabulation]
+                  max_age_seconds = policy[:max_age_seconds] if policy.is_a?(Hash)
+                  unless max_age_seconds.is_a?(Numeric) && max_age_seconds.real? && max_age_seconds.finite? && max_age_seconds.positive?
+                    raise ArgumentError, 'confabulation.max_age_seconds must be positive and finite'
+                  end
+                end
+
                 engine = confabulation_engine
                 before = engine.claims.size
                 cutoff = Time.now.utc - max_age_seconds

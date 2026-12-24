@@ -5,7 +5,7 @@ Domain consolidation gem for cognitive defense, immunity, and error management. 
 ## Overview
 
 **Gem**: `lex-agentic-defense`
-**Version**: 0.1.14
+**Version**: 0.1.15
 **Namespace**: `Legion::Extensions::Agentic::Defense`
 
 ## Sub-Modules
@@ -88,7 +88,7 @@ Standalone and hosted calls read `extensions.agentic.defense`. Defense registers
     "agentic": {
       "defense": {
         "bias": { "update_interval_seconds": 60 },
-        "confabulation": { "decay_interval_seconds": 300 },
+        "confabulation": { "decay_interval_seconds": 300, "max_age_seconds": 3600 },
         "dissonance": { "update_interval_seconds": 300 },
         "epistemic_vigilance": { "update_interval_seconds": 300 },
         "erosion": { "weather_interval_seconds": 600 },
@@ -151,6 +151,8 @@ Standalone and hosted calls read `extensions.agentic.defense`. Defense registers
 
 Conversation byte settings accept positive integers up to their defaults. At the default, callers retain their explicit `max_bytes:` budgets, including 320-byte preference labels. Lowering a setting caps explicit budgets too. Privatecore always enforces its own configured limit and 65,536-byte ceiling. Set `max_structured_rows` to zero to reject even one key-value or tabular row in a human turn. Invalid conversation settings reject the text.
 
+The claim cleanup timer runs every 300 seconds by default. Each sweep reads `confabulation.max_age_seconds` and removes only unverified claims older than that age. The default is 3,600 seconds. Set a positive finite duration, or pass `max_age_seconds:` directly to `decay_claims` to override it for one call.
+
 The containment monitor checks for stale escalation after 86,400 seconds by default. Set `stale_after_seconds` to 1–86,400 and `monitor_interval_seconds` to 1–300 to alert or check sooner. Enable `monitor_on_start` for an immediate first check. The alert threshold is read at each check and the interval when the actor is scheduled. The event still reports elapsed hours.
 
 `extinction.history_limit` accepts 3–500 records. Three records preserve the latest escalation even after stepping down from level 3 to 2 to 1. The protocol validates an entire stored snapshot on load and trims history on the next authorized transition. Invalid containment settings use the corresponding defaults. No setting changes escalation authority, reversibility or the stored revision format.
@@ -168,7 +170,7 @@ Initial values apply when an engine or record is created. Existing records use t
 gem 'lex-agentic-defense'
 ```
 
-Version 0.1.14 requires Ruby 3.4 or newer, `legion-data` 1.11.12 or newer and `lex-privatecore` 0.2.2 or newer.
+Version 0.1.15 requires Ruby 3.4 or newer, `legion-data` 1.11.12 or newer and `lex-privatecore` 0.2.2 or newer.
 
 ## Development
 

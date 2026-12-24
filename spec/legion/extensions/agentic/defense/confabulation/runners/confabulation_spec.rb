@@ -100,6 +100,41 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Confabulation::Runners::Con
   end
 
   describe '#decay_claims' do
+    it 'keeps the original one-hour cutoff and retains a claim at the exact boundary' do
+      created = Time.utc(2026, 1, 1)
+      allow(Time).to receive(:now).and_return(created)
+      client.register_claim(content: 'unverified')
+      allow(Time).to receive(:now).and_return(created + 3600)
+      expect(client.decay_claims).to eq(removed: 0, remaining: 1)
+      allow(Time).to receive(:now).and_return(created + 3601)
+      expect(client.decay_claims).to eq(removed: 1, remaining: 0)
+    end
+
+    it 'reads the retention policy for each call independently of the schedule and explicit overrides' do
+      created = Time.utc(2026, 1, 1)
+      allow(Time).to receive(:now).and_return(created)
+      client.register_claim(content: 'unverified')
+      verified = client.register_claim(content: 'verified')
+      client.verify_claim(claim_id: verified[:id])
+      allow(Time).to receive(:now).and_return(created + 31)
+      policy = { decay_interval_seconds: 900, max_age_seconds: 30.5 }
+      Legion::Settings.with_overlay(extensions: { agentic: { defense: { confabulation: policy } } }) do
+        expect(client.decay_claims(max_age_seconds: 60)).to eq(removed: 0, remaining: 2)
+        expect(client.decay_claims).to eq(removed: 1, remaining: 1)
+      end
+      expect(Legion::Extensions::Agentic::Defense.settings[:confabulation][:max_age_seconds]).to eq(3600)
+    end
+
+    it 'rejects invalid configured ages before removing any claims' do
+      client.register_claim(content: 'retained')
+      [nil, false, 0, -1, '30', Float::INFINITY, Float::NAN].each do |value|
+        Legion::Settings.with_overlay(extensions: { agentic: { defense: { confabulation: { max_age_seconds: value } } } }) do
+          expect { client.decay_claims }.to raise_error(ArgumentError, /max_age_seconds/)
+        end
+      end
+      expect(client.confabulation_report[:total_claims]).to eq(1)
+    end
+
     it 'removes unverified claims older than max_age_seconds' do
       client.register_claim(content: 'stale claim', claim_type: :factual, confidence: 0.5, evidence_strength: 0.1)
       result = client.decay_claims(max_age_seconds: -1)

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.15] - 2026-12-24
+
+### Added
+- Configure `confabulation.max_age_seconds` separately from the cleanup schedule. Keep the one-hour default, explicit per-call overrides and verified claims. Invalid configured ages stop cleanup before any removal.
+
 ## [0.1.14] - 2026-12-22
 
 ### Added
