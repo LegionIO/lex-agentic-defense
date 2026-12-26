@@ -19,7 +19,8 @@ module Legion
               end
 
               def time
-                policy = Legion::Extensions::Agentic::Defense.settings[:immune_response]
+                config = Legion::Extensions::Agentic::Defense.settings
+                policy = config[:immune_response] if config.is_a?(Hash)
                 seconds = policy[:decay_interval_seconds] if policy.is_a?(Hash)
                 unless seconds.is_a?(Numeric) && seconds.real? && seconds.finite? && seconds.positive?
                   log.warn('action=schedule reason=invalid_interval setting=immune_response.decay_interval_seconds')

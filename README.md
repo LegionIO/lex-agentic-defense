@@ -5,7 +5,7 @@ Domain consolidation gem for cognitive defense, immunity, and error management. 
 ## Overview
 
 **Gem**: `lex-agentic-defense`
-**Version**: 0.1.15
+**Version**: 0.1.16
 **Namespace**: `Legion::Extensions::Agentic::Defense`
 
 ## Sub-Modules
@@ -170,7 +170,7 @@ Initial values apply when an engine or record is created. Existing records use t
 gem 'lex-agentic-defense'
 ```
 
-Version 0.1.15 requires Ruby 3.4 or newer, `legion-data` 1.11.12 or newer and `lex-privatecore` 0.2.2 or newer.
+Version 0.1.16 requires Ruby 3.4 or newer, `legion-data` 1.11.12 or newer and `lex-privatecore` 0.2.2 or newer.
 
 ## Development
 

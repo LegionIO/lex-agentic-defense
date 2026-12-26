@@ -43,10 +43,11 @@ module Legion
 
                 pack.destabilize!(force)
                 instability = pack.instability
+                threshold = Legion::Extensions::Agentic::Defense::Avalanche::Helpers::Constants::TRIGGER_THRESHOLD
 
-                log.debug { "action=trigger instability=#{instability} threshold=#{Constants::TRIGGER_THRESHOLD}" }
+                log.debug { "action=trigger instability=#{instability} threshold=#{threshold}" }
                 return { success: true, triggered: false, instability: instability, reason: :below_threshold } \
-                  if (force + instability) < Constants::TRIGGER_THRESHOLD
+                  if (force + instability) < threshold
 
                 cascade = Cascade.new(
                   cascade_type:      cascade_type,

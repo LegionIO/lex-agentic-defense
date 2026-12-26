@@ -19,7 +19,8 @@ module Legion
               end
 
               def time
-                policy = Legion::Extensions::Agentic::Defense.settings[:dissonance]
+                config = Legion::Extensions::Agentic::Defense.settings
+                policy = config[:dissonance] if config.is_a?(Hash)
                 seconds = policy[:update_interval_seconds] if policy.is_a?(Hash)
                 unless seconds.is_a?(Numeric) && seconds.real? && seconds.finite? && seconds.positive?
                   log.warn('action=schedule reason=invalid_interval setting=dissonance.update_interval_seconds')

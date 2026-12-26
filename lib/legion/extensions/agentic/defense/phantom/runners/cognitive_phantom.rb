@@ -20,10 +20,7 @@ module Legion
 
                 eng  = engine || phantom_engine
                 limb = eng.register_removal(capability_name: capability_name, capability_domain: capability_domain)
-                unless limb
-                  log.warn('action=register_removal reason=registration_limit')
-                  return { success: false, error: 'phantom registration limit reached' }
-                end
+                return { success: false, error: 'phantom registration limit reached' } unless limb
 
                 log.debug("[cognitive_phantom] register_removal capability=#{capability_name}")
                 { success: true, phantom_id: limb.id, capability_name: capability_name, state: limb.state, intensity: limb.intensity }

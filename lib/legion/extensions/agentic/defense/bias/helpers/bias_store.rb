@@ -18,8 +18,9 @@ module Legion
 
               def record(event)
                 @events << event
-                log.debug { "action=record events=#{@events.size} limit=#{Constants::MAX_BIAS_EVENTS}" }
-                @events.shift while @events.size > Constants::MAX_BIAS_EVENTS
+                limit = Legion::Extensions::Agentic::Defense::Bias::Helpers::Constants::MAX_BIAS_EVENTS
+                log.debug { "action=record events=#{@events.size} limit=#{limit}" }
+                @events.shift while @events.size > limit
                 event
               end
 

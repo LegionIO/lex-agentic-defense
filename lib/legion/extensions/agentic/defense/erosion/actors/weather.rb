@@ -19,7 +19,8 @@ module Legion
               end
 
               def time
-                policy = Legion::Extensions::Agentic::Defense.settings[:erosion]
+                config = Legion::Extensions::Agentic::Defense.settings
+                policy = config[:erosion] if config.is_a?(Hash)
                 seconds = policy[:weather_interval_seconds] if policy.is_a?(Hash)
                 unless seconds.is_a?(Numeric) && seconds.real? && seconds.finite? && seconds.positive?
                   log.warn('action=schedule reason=invalid_interval setting=erosion.weather_interval_seconds')

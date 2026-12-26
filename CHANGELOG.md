@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.16] - 2026-12-26
+
+### Fixed
+- Qualify Defense capacity constants, validate malformed settings roots before component lookup, avoid duplicate Phantom capacity warnings and exercise native logging through the real logger and exception publisher.
+
 ## [0.1.15] - 2026-12-24
 
 ### Added

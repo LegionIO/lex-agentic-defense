@@ -71,7 +71,8 @@ module Legion
 
               def decay_claims(max_age_seconds: UNSPECIFIED, **)
                 if max_age_seconds.equal?(UNSPECIFIED)
-                  policy = Legion::Extensions::Agentic::Defense.settings[:confabulation]
+                  config = Legion::Extensions::Agentic::Defense.settings
+                  policy = config[:confabulation] if config.is_a?(Hash)
                   max_age_seconds = policy[:max_age_seconds] if policy.is_a?(Hash)
                   unless max_age_seconds.is_a?(Numeric) && max_age_seconds.real? && max_age_seconds.finite? && max_age_seconds.positive?
                     raise ArgumentError, 'confabulation.max_age_seconds must be positive and finite'

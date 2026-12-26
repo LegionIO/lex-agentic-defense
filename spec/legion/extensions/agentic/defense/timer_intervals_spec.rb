@@ -32,7 +32,7 @@ RSpec.describe Legion::Extensions::Agentic::Defense do
           expect(actor.time).to eq(17.5)
           expect(actor.use_runner?).to be(false)
           expect(actor.run_now?).to be(false)
-          expect(actor.runner_class.public_method_defined?(actor.runner_function)).to be(true)
+          expect(actor.runner_class.public_method(actor.runner_function)).to be_a(Method)
         end
         expect(actor.time).to eq(default)
       end
@@ -48,6 +48,11 @@ RSpec.describe Legion::Extensions::Agentic::Defense do
 
       it 'rejects a malformed settings section' do
         Legion::Settings.with_overlay(extensions: { agentic: { defense: { section => false } } }) do
+          expect { actor.time }.to raise_error(ArgumentError, /#{key}/)
+        end
+      end
+      it 'rejects a malformed settings root' do
+        Legion::Settings.with_overlay(extensions: { agentic: { defense: false } }) do
           expect { actor.time }.to raise_error(ArgumentError, /#{key}/)
         end
       end

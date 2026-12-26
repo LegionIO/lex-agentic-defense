@@ -19,7 +19,8 @@ module Legion
               end
 
               def time
-                policy = Legion::Extensions::Agentic::Defense.settings[:whirlpool]
+                config = Legion::Extensions::Agentic::Defense.settings
+                policy = config[:whirlpool] if config.is_a?(Hash)
                 seconds = policy[:tick_interval_seconds] if policy.is_a?(Hash)
                 unless seconds.is_a?(Numeric) && seconds.real? && seconds.finite? && seconds.positive?
                   log.warn('action=schedule reason=invalid_interval setting=whirlpool.tick_interval_seconds')

@@ -17,9 +17,10 @@ module Legion
               end
 
               def create_trap(trap_type:, domain:, content:, depth: nil, viscosity: nil)
-                raise ArgumentError, 'trap limit reached' if @traps.size >= Constants::MAX_TRAPS
+                trap_limit = Legion::Extensions::Agentic::Defense::Quicksand::Helpers::Constants::MAX_TRAPS
+                raise ArgumentError, 'trap limit reached' if @traps.size >= trap_limit
 
-                log.debug { "action=create_trap active=#{@traps.size} limit=#{Constants::MAX_TRAPS}" }
+                log.debug { "action=create_trap active=#{@traps.size} limit=#{trap_limit}" }
                 t = Trap.new(trap_type: trap_type, domain: domain, content: content,
                              depth: depth, viscosity: viscosity)
                 @traps[t.id] = t
@@ -27,9 +28,10 @@ module Legion
               end
 
               def create_pit(saturation: nil, danger_level: nil)
-                raise ArgumentError, 'pit limit reached' if @pits.size >= Constants::MAX_PITS
+                pit_limit = Legion::Extensions::Agentic::Defense::Quicksand::Helpers::Constants::MAX_PITS
+                raise ArgumentError, 'pit limit reached' if @pits.size >= pit_limit
 
-                log.debug { "action=create_pit active=#{@pits.size} limit=#{Constants::MAX_PITS}" }
+                log.debug { "action=create_pit active=#{@pits.size} limit=#{pit_limit}" }
                 p = Pit.new(saturation: saturation, danger_level: danger_level)
                 @pits[p.id] = p
                 p

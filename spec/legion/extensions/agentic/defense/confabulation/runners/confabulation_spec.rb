@@ -135,6 +135,14 @@ RSpec.describe Legion::Extensions::Agentic::Defense::Confabulation::Runners::Con
       expect(client.confabulation_report[:total_claims]).to eq(1)
     end
 
+    it 'rejects a malformed settings root before removing any claims' do
+      client.register_claim(content: 'retained')
+      Legion::Settings.with_overlay(extensions: { agentic: { defense: false } }) do
+        expect { client.decay_claims }.to raise_error(ArgumentError, /max_age_seconds/)
+      end
+      expect(client.confabulation_report[:total_claims]).to eq(1)
+    end
+
     it 'removes unverified claims older than max_age_seconds' do
       client.register_claim(content: 'stale claim', claim_type: :factual, confidence: 0.5, evidence_strength: 0.1)
       result = client.decay_claims(max_age_seconds: -1)
