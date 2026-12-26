@@ -5,7 +5,7 @@ Domain consolidation gem for cognitive defense, immunity, and error management. 
 ## Overview
 
 **Gem**: `lex-agentic-defense`
-**Version**: 0.1.13
+**Version**: 0.1.16
 **Namespace**: `Legion::Extensions::Agentic::Defense`
 
 ## Sub-Modules
@@ -30,7 +30,7 @@ Domain consolidation gem for cognitive defense, immunity, and error management. 
 
 ## Actors
 
-11 interval-based actors handle autonomous background processing:
+Defense schedules 11 background actors. The intervals below are defaults. Configure positive, finite seconds under `extensions.agentic.defense` before scheduling the actors. The containment monitor has its own bounds.
 
 - `Defense::Bias::Actor::Update` — every 60s, updates bias calibration
 - `Defense::Confabulation::Actor::Decay` — every 300s, decays unverified claims
@@ -70,6 +70,14 @@ Legion::Extensions::Agentic::Defense::EpistemicVigilance.eligible_result?(text: 
 
 Each check returns a boolean and scans the entire value locally. Credential and identifier checks apply in every mode. The results are heuristic. They cannot establish who authored a passage or detect every unsafe instruction. Bind evidence to an authenticated owner and source before use. A successful check grants no permission to invoke a tool or perform an action.
 
+For queued work, capture `Legion::Extensions::Agentic::Defense::EpistemicVigilance.conversation_revision` when screening the text. Compare it again before sending the request and accepting the result. Discard stale work if it changes. This process-local integer reflects the current `conversation_boundary` and Privatecore `private_text` settings. Compare it only within the same process.
+
+## Operational logging
+
+Defense uses `Legion::Logging` and the host's current log level. At `debug`, look for the actor's runner and interval, the text admission decision and the capacity or threshold a helper checked. At `info`, use the complete claim, transition or response ID to follow a state change. A `warn` identifies a refused operation, invalid input or failed effect.
+
+For example, `action=screened_text` gives the reason for rejecting a control instruction without copying the conversation. A containment level can be accepted even when an external effect fails. Check the effect result alongside the escalation message.
+
 ## Settings
 
 Standalone and hosted calls read `extensions.agentic.defense`. Defense registers its [defaults](lib/legion/extensions/agentic/defense/settings.rb) when loaded. Partial overrides and configuration reloads retain the other defaults.
@@ -79,6 +87,14 @@ Standalone and hosted calls read `extensions.agentic.defense`. Defense registers
   "extensions": {
     "agentic": {
       "defense": {
+        "bias": { "update_interval_seconds": 60 },
+        "confabulation": { "decay_interval_seconds": 300, "max_age_seconds": 3600 },
+        "dissonance": { "update_interval_seconds": 300 },
+        "epistemic_vigilance": { "update_interval_seconds": 300 },
+        "erosion": { "weather_interval_seconds": 600 },
+        "error_monitoring": { "tick_interval_seconds": 15 },
+        "immune_response": { "decay_interval_seconds": 300 },
+        "whirlpool": { "tick_interval_seconds": 60 },
         "conversation_boundary": {
           "text_bytes": 8192,
           "result_bytes": 32768,
@@ -135,6 +151,8 @@ Standalone and hosted calls read `extensions.agentic.defense`. Defense registers
 
 Conversation byte settings accept positive integers up to their defaults. At the default, callers retain their explicit `max_bytes:` budgets, including 320-byte preference labels. Lowering a setting caps explicit budgets too. Privatecore always enforces its own configured limit and 65,536-byte ceiling. Set `max_structured_rows` to zero to reject even one key-value or tabular row in a human turn. Invalid conversation settings reject the text.
 
+The claim cleanup timer runs every 300 seconds by default. Each sweep reads `confabulation.max_age_seconds` and removes only unverified claims older than that age. The default is 3,600 seconds. Set a positive finite duration, or pass `max_age_seconds:` directly to `decay_claims` to override it for one call.
+
 The containment monitor checks for stale escalation after 86,400 seconds by default. Set `stale_after_seconds` to 1–86,400 and `monitor_interval_seconds` to 1–300 to alert or check sooner. Enable `monitor_on_start` for an immediate first check. The alert threshold is read at each check and the interval when the actor is scheduled. The event still reports elapsed hours.
 
 `extinction.history_limit` accepts 3–500 records. Three records preserve the latest escalation even after stepping down from level 3 to 2 to 1. The protocol validates an entire stored snapshot on load and trims history on the next authorized transition. Invalid containment settings use the corresponding defaults. No setting changes escalation authority, reversibility or the stored revision format.
@@ -152,7 +170,7 @@ Initial values apply when an engine or record is created. Existing records use t
 gem 'lex-agentic-defense'
 ```
 
-Version 0.1.13 requires Ruby 3.4 or newer, `legion-data` 1.11.12 or newer and `lex-privatecore` 0.2.2 or newer.
+Version 0.1.16 requires Ruby 3.4 or newer, `legion-data` 1.11.12 or newer and `lex-privatecore` 0.2.2 or newer.
 
 ## Development
 

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,14 +9,23 @@ module Legion
         module Erosion
           module Helpers
             class ErosionEngine
+              include Legion::Logging::Helper
+
               def initialize
                 @formations = {}
                 @channels   = {}
               end
 
               def create_formation(material_type:, domain:, content:, resistance: nil, **)
-                return { success: false, error: :max_formations_reached } if @formations.size >= Constants::MAX_FORMATIONS
-                return { success: false, error: :invalid_material_type } unless Constants::MATERIAL_TYPES.include?(material_type)
+                if @formations.size >= Constants::MAX_FORMATIONS
+                  log.warn('action=create_formation reason=capacity')
+                  return { success: false, error: :max_formations_reached }
+                end
+
+                unless Constants::MATERIAL_TYPES.include?(material_type)
+                  log.warn('action=create_formation reason=invalid_material_type')
+                  return { success: false, error: :invalid_material_type }
+                end
 
                 formation = Formation.new(
                   material_type: material_type,
@@ -25,24 +36,34 @@ module Legion
                 @formations[formation.formation_id] = formation
                 { success: true, formation_id: formation.formation_id, formation: formation.to_h }
               rescue ArgumentError => e
+                handle_exception(e, level: :warn, operation: :create_formation)
                 { success: false, error: e.message }
               end
 
               def erode(formation_id:, agent:, force:, **)
                 formation = @formations[formation_id]
-                return { success: false, error: :formation_not_found } unless formation
-                return { success: false, error: :invalid_agent } unless Constants::EROSION_AGENTS.include?(agent)
+                unless formation
+                  log.warn('action=erode reason=formation_not_found')
+                  return { success: false, error: :formation_not_found }
+                end
+
+                unless Constants::EROSION_AGENTS.include?(agent)
+                  log.warn('action=erode reason=invalid_agent')
+                  return { success: false, error: :invalid_agent }
+                end
 
                 result = formation.erode!(agent, force)
                 channel = carve_channel(formation_id: formation_id, agent: agent, force: force)
 
                 { success: true, formation_id: formation_id, erosion: result, channel: channel }
               rescue ArgumentError => e
+                handle_exception(e, level: :warn, operation: :erode)
                 { success: false, error: e.message }
               end
 
               def carve_channel(formation_id:, agent:, force: 0.1, **)
                 existing = find_channel(formation_id, agent)
+                log.debug { "action=carve_channel formation_id=#{formation_id} reuse=#{!existing.nil?}" }
                 if existing
                   existing.deepen!(force.clamp(0.0, 1.0))
                   existing.widen! if existing.depth >= 0.3
@@ -63,6 +84,7 @@ module Legion
                 end
                 { success: true, weathered: results.size, results: results }
               rescue ArgumentError => e
+                handle_exception(e, level: :warn, operation: :weather_all)
                 { success: false, error: e.message }
               end
 
@@ -95,7 +117,10 @@ module Legion
 
               def get_formation(formation_id)
                 formation = @formations[formation_id]
-                return { found: false } unless formation
+                unless formation
+                  log.warn('action=get_formation reason=formation_not_found')
+                  return { found: false }
+                end
 
                 { found: true, formation: formation.to_h }
               end

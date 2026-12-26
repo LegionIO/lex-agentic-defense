@@ -13,7 +13,10 @@ module Legion
               include Legion::Logging::Helper
 
               def register_removal(capability_name:, capability_domain: :general, engine: nil, **)
-                return { success: false, error: 'capability_name is required' } if capability_name.to_s.strip.empty?
+                if capability_name.to_s.strip.empty?
+                  log.warn('action=register_removal reason=missing_capability')
+                  return { success: false, error: 'capability_name is required' }
+                end
 
                 eng  = engine || phantom_engine
                 limb = eng.register_removal(capability_name: capability_name, capability_domain: capability_domain)
@@ -24,7 +27,10 @@ module Legion
               end
 
               def process_stimulus(stimulus:, domain: :general, engine: nil, **)
-                return { success: false, error: 'stimulus is required' } if stimulus.nil?
+                if stimulus.nil?
+                  log.warn('action=process_stimulus reason=missing_stimulus')
+                  return { success: false, error: 'stimulus is required' }
+                end
 
                 eng    = engine || phantom_engine
                 fired  = eng.process_stimulus(stimulus: stimulus, domain: domain)
@@ -38,11 +44,15 @@ module Legion
               end
 
               def acknowledge_phantom(phantom_id:, engine: nil, **)
-                return { success: false, error: 'phantom_id is required' } if phantom_id.to_s.strip.empty?
+                if phantom_id.to_s.strip.empty?
+                  log.warn('action=acknowledge_phantom reason=missing_phantom_id')
+                  return { success: false, error: 'phantom_id is required' }
+                end
 
                 eng    = engine || phantom_engine
                 result = eng.acknowledge(phantom_id: phantom_id)
-                log.debug("[cognitive_phantom] acknowledge phantom_id=#{phantom_id[0..7]}")
+                log.debug("[cognitive_phantom] acknowledge phantom_id=#{phantom_id}")
+                log.warn { "action=acknowledge_phantom phantom_id=#{phantom_id} reason=not_found" } unless result[:acknowledged]
                 result.merge(success: result[:acknowledged])
               end
 

@@ -4,7 +4,7 @@ module Legion
   module Extensions
     module Agentic
       module Defense
-        VERSION = '0.1.13'
+        VERSION = '0.1.16'
       end
     end
   end

@@ -20,8 +20,12 @@ module Legion
 
               def time
                 interval = Legion::Extensions::Agentic::Defense.settings[:phantom][:decay_interval_seconds]
-                raise ArgumentError, 'phantom.decay_interval_seconds must be positive' unless interval.is_a?(Numeric) && interval.finite? && interval.positive?
+                unless interval.is_a?(Numeric) && interval.finite? && interval.positive?
+                  log.warn('action=schedule reason=invalid_decay_interval')
+                  raise ArgumentError, 'phantom.decay_interval_seconds must be positive'
+                end
 
+                log.debug { "action=schedule runner=#{runner_function} interval_seconds=#{interval}" }
                 interval
               end
 

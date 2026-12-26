@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Bias
           module Runners
             module Bias
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -20,7 +23,7 @@ module Legion
 
               def record_anchor(domain:, value:, **)
                 bias_store.register_anchor(domain, value: value)
-                log.debug("[bias] anchor recorded domain=#{domain} value=#{value}")
+                log.info { "action=record_anchor domain=#{domain}" }
                 { success: true, domain: domain, value: value }
               end
 
@@ -120,6 +123,7 @@ module Legion
                 correction = bias_detector.correction_for(magnitude)
                 corrected  = magnitude >= Helpers::Constants::DETECTION_THRESHOLD
 
+                log.debug { "action=build_bias_result type=#{bias_type} above_threshold=#{corrected}" }
                 if corrected
                   event = Helpers::BiasEvent.new(
                     bias_type:          bias_type,

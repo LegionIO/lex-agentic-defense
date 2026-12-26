@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+require 'legion/extensions/agentic/defense/settings'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,8 +10,12 @@ module Legion
         module Confabulation
           module Runners
             module Confabulation
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
+
+              UNSPECIFIED = Object.new.freeze
+              private_constant :UNSPECIFIED
 
               def register_claim(content:, claim_type: :factual, confidence: 0.5, evidence_strength: 0.5, **)
                 claim = confabulation_engine.register_claim(
@@ -17,8 +24,8 @@ module Legion
                   confidence:        confidence,
                   evidence_strength: evidence_strength
                 )
-                log.debug("[confabulation] register: id=#{claim.id} type=#{claim.claim_type} " \
-                          "risk=#{claim.confabulation_risk.round(2)} label=#{claim.risk_label}")
+                log.info("[confabulation] register: id=#{claim.id} type=#{claim.claim_type} " \
+                         "risk=#{claim.confabulation_risk.round(2)} label=#{claim.risk_label}")
                 claim.to_h
               end
 
@@ -27,7 +34,7 @@ module Legion
                 if result[:found]
                   log.info("[confabulation] verified: claim_id=#{claim_id}")
                 else
-                  log.debug("[confabulation] verify: claim_id=#{claim_id} not found")
+                  log.warn("[confabulation] verify: claim_id=#{claim_id} not found")
                 end
                 result
               end
@@ -37,7 +44,7 @@ module Legion
                 if result[:found]
                   log.warn("[confabulation] flagged: claim_id=#{claim_id} marked as confabulated")
                 else
-                  log.debug("[confabulation] flag: claim_id=#{claim_id} not found")
+                  log.warn("[confabulation] flag: claim_id=#{claim_id} not found")
                 end
                 result
               end
@@ -57,10 +64,21 @@ module Legion
               end
 
               def confabulation_status(**)
-                { engine: confabulation_engine.to_h }
+                report = confabulation_engine.to_h
+                log.debug { "action=confabulation_status claims=#{report[:claim_count]}" }
+                { engine: report }
               end
 
-              def decay_claims(max_age_seconds: 3600, **)
+              def decay_claims(max_age_seconds: UNSPECIFIED, **)
+                if max_age_seconds.equal?(UNSPECIFIED)
+                  config = Legion::Extensions::Agentic::Defense.settings
+                  policy = config[:confabulation] if config.is_a?(Hash)
+                  max_age_seconds = policy[:max_age_seconds] if policy.is_a?(Hash)
+                  unless max_age_seconds.is_a?(Numeric) && max_age_seconds.real? && max_age_seconds.finite? && max_age_seconds.positive?
+                    raise ArgumentError, 'confabulation.max_age_seconds must be positive and finite'
+                  end
+                end
+
                 engine = confabulation_engine
                 before = engine.claims.size
                 cutoff = Time.now.utc - max_age_seconds

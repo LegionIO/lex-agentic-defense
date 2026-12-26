@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -8,6 +10,7 @@ module Legion
           module Runners
             module CognitiveErosion
               extend self
+              include Legion::Logging::Helper
 
               include Legion::Extensions::Helpers::Lex if defined?(Legion::Extensions::Helpers::Lex)
 
@@ -19,20 +22,20 @@ module Legion
                   content:       content,
                   resistance:    resistance
                 )
-                log.debug("[cognitive_erosion] formation created: #{result[:formation_id]}") if result[:success]
+                log.info("[cognitive_erosion] formation created: #{result[:formation_id]}") if result[:success]
                 result
               rescue ArgumentError => e
-                log.warn("[cognitive_erosion] create_formation failed: #{e.message}")
+                handle_exception(e, level: :warn, operation: :create_formation)
                 { success: false, error: e.message }
               end
 
               def erode(formation_id:, agent:, force:, engine: nil, **)
                 eng = engine || default_engine
                 result = eng.erode(formation_id: formation_id, agent: agent, force: force)
-                log.debug("[cognitive_erosion] eroded #{formation_id[0..7]} agent=#{agent} force=#{force.round(3)}") if result[:success]
+                log.info("[cognitive_erosion] eroded #{formation_id} agent=#{agent} force=#{force.round(3)}") if result[:success]
                 result
               rescue ArgumentError => e
-                log.warn("[cognitive_erosion] erode failed: #{e.message}")
+                handle_exception(e, level: :warn, operation: :erode)
                 { success: false, error: e.message }
               end
 
@@ -42,23 +45,27 @@ module Legion
                 log.debug("[cognitive_erosion] weather_all: #{result[:weathered]} formations weathered") if result[:success]
                 result
               rescue ArgumentError => e
-                log.warn("[cognitive_erosion] weather_all failed: #{e.message}")
+                handle_exception(e, level: :warn, operation: :weather_all)
                 { success: false, error: e.message }
               end
 
               def deepest_channels(limit: 5, engine: nil, **)
                 eng = engine || default_engine
                 channels = eng.deepest_channels(limit: limit)
+                log.debug { "action=deepest_channels count=#{channels.size}" }
                 { success: true, channels: channels, count: channels.size }
               rescue ArgumentError => e
+                handle_exception(e, level: :warn, operation: :deepest_channels)
                 { success: false, error: e.message }
               end
 
               def most_eroded(limit: 5, engine: nil, **)
                 eng = engine || default_engine
                 formations = eng.most_eroded(limit: limit)
+                log.debug { "action=most_eroded count=#{formations.size}" }
                 { success: true, formations: formations, count: formations.size }
               rescue ArgumentError => e
+                handle_exception(e, level: :warn, operation: :most_eroded)
                 { success: false, error: e.message }
               end
 
@@ -69,13 +76,16 @@ module Legion
                           "channels=#{result[:total_channels]} canyons=#{result[:canyons]}")
                 result
               rescue ArgumentError => e
+                handle_exception(e, level: :warn, operation: :erosion_report)
                 { success: false, error: e.message }
               end
 
               def get_formation(formation_id:, engine: nil, **)
                 eng = engine || default_engine
+                log.debug { "action=get_formation formation_id=#{formation_id}" }
                 eng.get_formation(formation_id)
               rescue ArgumentError => e
+                handle_exception(e, level: :warn, operation: :get_formation)
                 { success: false, error: e.message }
               end
 

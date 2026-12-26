@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,11 +9,13 @@ module Legion
         module Dissonance
           module Runners
             module Dissonance
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
               def add_belief(domain:, content:, confidence: 0.7, importance: :moderate, **)
                 unless Helpers::Constants::IMPORTANCE_WEIGHTS.key?(importance)
+                  log.warn('action=add_belief reason=invalid_importance')
                   return { success: false, error: :invalid_importance,
                            valid: Helpers::Constants::IMPORTANCE_WEIGHTS.keys }
                 end
@@ -21,7 +25,7 @@ module Legion
                 belief  = result[:belief]
                 new_evs = result[:new_dissonance_events]
 
-                log.debug("[dissonance] add_belief: id=#{belief.id[0..7]} domain=#{domain} importance=#{importance} new_events=#{new_evs.size}")
+                log.info("[dissonance] add_belief: id=#{belief.id} domain=#{domain} importance=#{importance} new_events=#{new_evs.size}")
 
                 {
                   success:               true,
@@ -49,16 +53,17 @@ module Legion
 
               def resolve_dissonance(event_id:, strategy: :belief_revision, **)
                 unless Helpers::Constants::RESOLUTION_STRATEGIES.include?(strategy)
+                  log.warn('action=resolve_dissonance reason=invalid_strategy')
                   return { success: false, error: :invalid_strategy,
                            valid: Helpers::Constants::RESOLUTION_STRATEGIES }
                 end
 
                 event = dissonance_model.resolve(event_id, strategy: strategy)
                 if event
-                  log.debug("[dissonance] resolved: id=#{event_id[0..7]} strategy=#{strategy}")
+                  log.info("[dissonance] resolved: id=#{event_id} strategy=#{strategy}")
                   { success: true, resolved: true, strategy: strategy, event: event.to_h }
                 else
-                  log.debug("[dissonance] resolve failed: id=#{event_id[0..7]} not_found_or_already_resolved")
+                  log.warn("[dissonance] resolve failed: id=#{event_id} not_found_or_already_resolved")
                   { success: false, error: :not_found_or_already_resolved }
                 end
               end

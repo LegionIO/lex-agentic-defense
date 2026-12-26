@@ -24,7 +24,9 @@ module Legion
                 limits = config[:extinction] if config.is_a?(Hash)
                 interval = limits[:monitor_interval_seconds] if limits.is_a?(Hash)
                 range = Legion::Extensions::Agentic::Defense::INTERVAL_SECONDS_RANGE
-                interval.is_a?(Integer) && range.cover?(interval) ? interval : range.end
+                seconds = interval.is_a?(Integer) && range.cover?(interval) ? interval : range.end
+                log.debug { "action=schedule runner=#{runner_function} interval_seconds=#{seconds}" }
+                seconds
               end
 
               def run_now?

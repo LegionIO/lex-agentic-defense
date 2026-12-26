@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module EpistemicVigilance
           module Helpers
             class VigilanceEngine
+              include Legion::Logging::Helper
               include Constants
 
               def initialize
@@ -22,7 +25,10 @@ module Legion
 
               def submit_claim(content:, source_id:, domain:, initial_confidence: 0.5)
                 source = @sources[source_id]
-                return { error: :source_not_found } unless source
+                unless source
+                  log.warn('action=submit_claim reason=source_not_found')
+                  return { error: :source_not_found }
+                end
 
                 claim = Claim.new(content: content, source_id: source_id, domain: domain,
                                   confidence: initial_confidence)
@@ -34,14 +40,18 @@ module Legion
 
               def assess_claim(claim_id:)
                 claim = @claims[claim_id]
-                return { error: :claim_not_found } unless claim
+                unless claim
+                  log.warn('action=assess_claim reason=claim_not_found')
+                  return { error: :claim_not_found }
+                end
 
                 source        = @sources[claim.source_id]
                 source_score  = build_source_score(source)
                 consist_score = claim.credibility_ratio * CONSISTENCY_WEIGHT
                 coher_score   = domain_coherence_score(claim.domain, exclude_id: claim_id)
                 total         = source_score + consist_score + coher_score
-                verdict       = recommended_verdict(total)
+                log.debug { "action=assess_claim source=#{source_score} consistency=#{consist_score} coherence=#{coher_score}" }
+                verdict = recommended_verdict(total)
 
                 {
                   claim_id:            claim_id,
@@ -56,7 +66,10 @@ module Legion
               def support_claim(claim_id:)
                 claim  = @claims[claim_id]
                 source = claim && @sources[claim.source_id]
-                return { error: :claim_not_found } unless claim
+                unless claim
+                  log.warn('action=support_claim reason=claim_not_found')
+                  return { error: :claim_not_found }
+                end
 
                 claim.support!
                 source&.record_verified!
@@ -66,7 +79,10 @@ module Legion
               def challenge_claim(claim_id:)
                 claim  = @claims[claim_id]
                 source = claim && @sources[claim.source_id]
-                return { error: :claim_not_found } unless claim
+                unless claim
+                  log.warn('action=challenge_claim reason=claim_not_found')
+                  return { error: :claim_not_found }
+                end
 
                 claim.challenge!
                 source&.record_refuted!
@@ -74,11 +90,17 @@ module Legion
               end
 
               def adjudicate_claim(claim_id:, verdict:)
-                return nil unless CLAIM_VERDICTS.include?(verdict.to_sym)
+                unless CLAIM_VERDICTS.include?(verdict.to_sym)
+                  log.warn('action=adjudicate_claim reason=invalid_verdict')
+                  return nil
+                end
 
                 claim  = @claims[claim_id]
                 source = claim && @sources[claim.source_id]
-                return { error: :claim_not_found } unless claim
+                unless claim
+                  log.warn('action=adjudicate_claim reason=claim_not_found')
+                  return { error: :claim_not_found }
+                end
 
                 claim.adjudicate!(verdict: verdict)
                 update_source_on_adjudication(source, verdict)
@@ -87,7 +109,10 @@ module Legion
 
               def source_reliability(source_id:)
                 source = @sources[source_id]
-                return { error: :source_not_found } unless source
+                unless source
+                  log.warn('action=source_reliability reason=source_not_found')
+                  return { error: :source_not_found }
+                end
 
                 { source_id: source_id, reliability: source.reliability, label: source.reliability_label }
               end

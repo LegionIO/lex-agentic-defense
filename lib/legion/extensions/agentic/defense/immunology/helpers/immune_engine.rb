@@ -26,7 +26,10 @@ module Legion
 
               def detect_threat(source:, tactic:, content_hash:,
                                 threat_level: Legion::Extensions::Agentic::Defense.settings[:immunology][:initial_threat_level], **)
-                return nil unless Legion::Extensions::Agentic::Defense::Immunology::Helpers::Constants::MANIPULATION_TACTICS.include?(tactic.to_sym)
+                unless Legion::Extensions::Agentic::Defense::Immunology::Helpers::Constants::MANIPULATION_TACTICS.include?(tactic.to_sym)
+                  log.warn('action=detect_threat reason=invalid_tactic')
+                  return nil
+                end
 
                 config = Legion::Extensions::Agentic::Defense.settings[:immunology]
                 limit = config[:max_threats]
@@ -46,15 +49,19 @@ module Legion
                   threat.threat_level = (threat.threat_level - reduction).clamp(0.0, 1.0).round(10)
                 end
 
+                log.debug { "action=match_antibodies matched=#{matched.size} capacity=#{limit}" }
                 @threats[threat.id] = threat
                 (@threats.size - limit).times { @threats.shift }
-                log.debug("[cognitive_immunology] threat detected: id=#{threat.id} tactic=#{tactic} level=#{threat.threat_level.round(2)}")
+                log.info("[cognitive_immunology] threat detected: id=#{threat.id} tactic=#{tactic} level=#{threat.threat_level.round(2)}")
                 threat
               end
 
               def quarantine_threat(threat_id:, **)
                 threat = @threats.fetch(threat_id, nil)
-                return { success: false, reason: 'not found' } unless threat
+                unless threat
+                  log.warn('action=quarantine_threat reason=threat_not_found')
+                  return { success: false, reason: 'not found' }
+                end
 
                 threat.quarantine!
                 log.info("[cognitive_immunology] quarantined: id=#{threat_id} tactic=#{threat.tactic}")
@@ -63,26 +70,35 @@ module Legion
 
               def release_threat(threat_id:, **)
                 threat = @threats.fetch(threat_id, nil)
-                return { success: false, reason: 'not found' } unless threat
+                unless threat
+                  log.warn('action=release_threat reason=threat_not_found')
+                  return { success: false, reason: 'not found' }
+                end
 
                 threat.release!
-                log.debug("[cognitive_immunology] released: id=#{threat_id}")
+                log.info("[cognitive_immunology] released: id=#{threat_id}")
                 { success: true, threat_id: threat_id }
               end
 
               def inoculate(threat_id:, **)
                 threat = @threats.fetch(threat_id, nil)
-                return { success: false, reason: 'not found' } unless threat
+                unless threat
+                  log.warn('action=inoculate reason=threat_not_found')
+                  return { success: false, reason: 'not found' }
+                end
 
                 threat.expose!
                 boost = Legion::Extensions::Agentic::Defense.settings[:immunology][:resistance_boost].fdiv(threat.exposure_count + 1).round(10)
                 @resistance = (@resistance + boost).clamp(0.0, 1.0).round(10)
-                log.debug("[cognitive_immunology] inoculate: id=#{threat_id} exposure=#{threat.exposure_count} resistance=#{@resistance.round(2)}")
+                log.info("[cognitive_immunology] inoculate: id=#{threat_id} exposure=#{threat.exposure_count} resistance=#{@resistance.round(2)}")
                 { success: true, threat_id: threat_id, exposure_count: threat.exposure_count, resistance: @resistance }
               end
 
               def create_antibody(tactic:, pattern:, strength: Legion::Extensions::Agentic::Defense.settings[:immunology][:initial_antibody_strength], **)
-                return nil unless Legion::Extensions::Agentic::Defense::Immunology::Helpers::Constants::MANIPULATION_TACTICS.include?(tactic.to_sym)
+                unless Legion::Extensions::Agentic::Defense::Immunology::Helpers::Constants::MANIPULATION_TACTICS.include?(tactic.to_sym)
+                  log.warn('action=create_antibody reason=invalid_tactic')
+                  return nil
+                end
 
                 limit = Legion::Extensions::Agentic::Defense.settings[:immunology][:max_antibodies]
                 raise ArgumentError, 'max_antibodies must be a nonnegative integer' unless limit.is_a?(Integer) && limit >= 0

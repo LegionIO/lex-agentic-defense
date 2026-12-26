@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.16] - 2026-12-26
+
+### Fixed
+- Qualify Defense capacity constants, validate malformed settings roots before component lookup, avoid duplicate Phantom capacity warnings and exercise native logging through the real logger and exception publisher.
+
+## [0.1.15] - 2026-12-24
+
+### Added
+- Configure `confabulation.max_age_seconds` separately from the cleanup schedule. Keep the one-hour default, explicit per-call overrides and verified claims. Invalid configured ages stop cleanup before any removal.
+
+## [0.1.14] - 2026-12-22
+
+### Added
+- Configure the eight remaining Defense maintenance intervals in `extensions.agentic.defense`. Each timer accepts positive finite seconds and retains its previous default and dispatch behavior.
+- Let queued readers detect changes to Defense and Privatecore screening settings with `EpistemicVigilance.conversation_revision`.
+- Trace actor schedules, text admission decisions, capacity checks and state changes through the framework logger in standalone and hosted Defense.
+- Report containment refusals, unavailable effects and invalid inputs at warning level. Keep native object IDs in successful outcomes and exclude screened text from admission messages.
+
 ## [0.1.13] - 2026-12-18
 
 ### Dependencies

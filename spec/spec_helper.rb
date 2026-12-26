@@ -20,6 +20,10 @@ module Legion
         include Legion::Data::Helper
         include Legion::JSON::Helper
         include Legion::Transport::Helper
+
+        def self.included(base)
+          base.extend base if base.instance_of?(Module)
+        end
       end
     end
 
