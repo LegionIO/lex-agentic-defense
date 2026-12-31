@@ -3,6 +3,7 @@
 ## [0.1.17] - 2026-12-30
 
 ### Changed
+- Build SQLite from source only for Ruby 4.1 preview development and CI, preserving stable Ruby dependency selection and exercising the full persistence suite against the preview ABI.
 - Qualify CI and security checks against published dependencies, including Privatecore 0.2.5, and remove obsolete sibling-checkout overrides from development setup.
 
 ## [0.1.16] - 2026-12-26

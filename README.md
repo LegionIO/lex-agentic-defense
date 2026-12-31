@@ -174,7 +174,7 @@ Version 0.1.17 requires Ruby 3.4 or newer, `legion-data` 1.11.12 or newer and `l
 
 ## Development
 
-Development and CI resolve published dependencies from RubyGems, including Privatecore text screening. No companion checkout is required.
+Development and CI resolve published dependencies from RubyGems, including Privatecore text screening. No companion checkout is required. Ruby 4.1 preview builds compile SQLite from source for its preview ABI; stable Ruby versions keep normal platform selection.
 
 ```bash
 bundle install
