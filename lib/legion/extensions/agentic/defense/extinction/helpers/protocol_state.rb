@@ -36,6 +36,7 @@ module Legion
                 @history = []
                 @revision = 0
                 @durable = local_data_connected?
+                log.debug { "action=initialize durable=#{@durable}" }
                 load_from_local
               end
 

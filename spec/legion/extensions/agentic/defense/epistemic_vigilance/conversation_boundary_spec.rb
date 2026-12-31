@@ -9,6 +9,39 @@ RSpec.describe Legion::Extensions::Agentic::Defense::EpistemicVigilance do
     Legion::Settings.with_overlay({ extensions: { agentic: { defense: { conversation_boundary: policy } } } }, &)
   end
 
+  describe '.conversation_revision' do
+    it 'tracks in-place edits to both screening policies, including nested formats' do
+      defense = Legion::Extensions::Agentic::Defense.default_settings
+      privatecore = Legion::Extensions::Privatecore.default_settings
+      allow(Legion::Extensions::Agentic::Defense).to receive(:settings).and_return(defense)
+      allow(Legion::Extensions::Privatecore::Helpers::PrivateText).to receive(:settings).and_return(privatecore)
+
+      expect(described_class.conversation_revision).to be_an(Integer)
+      expect { defense[:conversation_boundary][:result_bytes] = 12 }.to change(described_class, :conversation_revision)
+      expect { privatecore[:private_text][:max_bytes] = 8 }.to change(described_class, :conversation_revision)
+      expect { privatecore[:private_text][:additional_formats] << :email }.to change(described_class, :conversation_revision)
+    end
+
+    it 'distinguishes an omitted standalone policy from an invalid explicit nil' do
+      config = {}
+      allow(Legion::Extensions::Privatecore::Helpers::PrivateText).to receive(:settings).and_return(config)
+      expect { config[:private_text] = nil }.to change(described_class, :conversation_revision)
+      expect(described_class.eligible_text?(text: 'Practice')).to be(false)
+    end
+
+    it 'ignores unrelated settings and restores the original revision after an overlay' do
+      original = described_class.conversation_revision
+      unrelated = { agentic: { defense: { phantom: { max_phantoms: 2 } } }, privatecore: { audit_prune: { max_entries: 5 } } }
+      Legion::Settings.with_overlay(extensions: unrelated) do
+        expect(described_class.conversation_revision).to eq(original)
+        with_boundary(policy: { max_structured_rows: 0 }) do
+          expect(described_class.conversation_revision).not_to eq(original)
+        end
+      end
+      expect(described_class.conversation_revision).to eq(original)
+    end
+  end
+
   it 'keeps the original default budgets and the explicit preference-label contract' do
     expect(Legion::Extensions::Agentic::Defense.default_settings[:conversation_boundary]).to eq(
       text_bytes: 8192, result_bytes: 32_768, label_bytes: 256, max_structured_rows: 1

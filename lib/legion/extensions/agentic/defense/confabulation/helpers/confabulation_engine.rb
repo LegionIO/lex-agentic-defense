@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,8 @@ module Legion
         module Confabulation
           module Helpers
             class ConfabulationEngine
+              include Legion::Logging::Helper
+
               attr_reader :claims
 
               def initialize
@@ -92,6 +96,7 @@ module Legion
                 return unless @claims.size >= Constants::MAX_CLAIMS
 
                 oldest_key = @claims.min_by { |_, c| c.created_at }&.first
+                log.debug { "action=prune_if_needed claim_id=#{oldest_key} reason=capacity" }
                 @claims.delete(oldest_key)
               end
 

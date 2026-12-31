@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module ErrorMonitoring
           module Runners
             module ErrorMonitoring
+              include Legion::Logging::Helper
               include Legion::Extensions::Helpers::Lex if Legion::Extensions.const_defined?(:Helpers, false) &&
                                                           Legion::Extensions::Helpers.const_defined?(:Lex, false)
 
@@ -16,6 +19,7 @@ module Legion
                   action: action, domain: domain,
                   intended: intended, actual: actual, severity: severity
                 )
+                log.warn { "action=report_error severity=#{severity} state=#{monitor.monitoring_state}" }
                 {
                   success: true, error: signal.to_h,
                   error_rate: monitor.error_rate.round(4),
@@ -27,6 +31,7 @@ module Legion
               def report_success(action:, domain:, **)
                 log.debug("[error_monitor] success: action=#{action} domain=#{domain}")
                 result = monitor.register_success(action: action, domain: domain)
+                log.info { "action=report_success error_rate=#{result[:error_rate]}" }
                 { success: true, action: action, domain: domain, error_rate: result[:error_rate] }
               end
 
@@ -36,6 +41,7 @@ module Legion
                   action_a: action_a, action_b: action_b,
                   domain: domain, intensity: intensity
                 )
+                log.info { "action=report_conflict active=#{monitor.conflict_active?}" }
                 { success: true, conflict: entry, conflict_active: monitor.conflict_active? }
               end
 
@@ -45,6 +51,7 @@ module Legion
                   action: action, domain: domain,
                   original_error: original_error, correction: correction
                 )
+                log.info { "action=apply_correction confidence=#{monitor.confidence}" }
                 { success: true, correction: entry, confidence: monitor.confidence.round(4) }
               end
 

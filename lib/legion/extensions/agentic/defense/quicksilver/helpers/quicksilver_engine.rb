@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,8 @@ module Legion
         module Quicksilver
           module Helpers
             class QuicksilverEngine
+              include Legion::Logging::Helper
+
               def initialize
                 @droplets = {}
                 @pools    = {}
@@ -45,6 +49,7 @@ module Legion
               def split_droplet(droplet_id:)
                 droplet = fetch_droplet!(droplet_id)
                 twin = droplet.split!
+                log.debug { "action=split_droplet created_twin=#{!twin.nil?}" }
                 return nil unless twin
 
                 @droplets[twin.id] = twin

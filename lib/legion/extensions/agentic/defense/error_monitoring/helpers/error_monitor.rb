@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module ErrorMonitoring
           module Helpers
             class ErrorMonitor
+              include Legion::Logging::Helper
               include Constants
 
               attr_reader :error_log, :conflict_log, :corrections,
@@ -163,6 +166,7 @@ module Legion
 
               def mark_error_corrected(action, domain)
                 match = @error_log.reverse.find { |e| e.action == action && e.domain == domain && !e.corrected }
+                log.debug { "action=mark_error_corrected matched=#{!match.nil?}" }
                 match&.mark_corrected
               end
             end

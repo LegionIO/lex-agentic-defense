@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,8 @@ module Legion
         module Whirlpool
           module Helpers
             class WhirlpoolEngine
+              include Legion::Logging::Helper
+
               attr_reader :vortices
 
               def initialize
@@ -50,6 +54,7 @@ module Legion
               def dissipate_all!(rate: Constants::VELOCITY_DECAY)
                 before = @vortices.size
                 @vortices.each { |v| v.dissipate!(rate: rate) }
+                log.debug { "action=dissipate_all! candidates=#{before} rate=#{rate}" }
                 @vortices.reject!(&:dissipated?)
                 { dissipated: before - @vortices.size, remaining: @vortices.size }
               end

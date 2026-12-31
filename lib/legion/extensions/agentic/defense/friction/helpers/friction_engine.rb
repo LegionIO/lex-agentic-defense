@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module Friction
           module Helpers
             class FrictionEngine
+              include Legion::Logging::Helper
               include Constants
 
               def initialize
@@ -16,7 +19,10 @@ module Legion
               end
 
               def set_current_state(state:)
-                return nil unless STATE_TYPES.include?(state.to_sym)
+                unless STATE_TYPES.include?(state.to_sym)
+                  log.warn('action=set_current_state reason=invalid_state')
+                  return nil
+                end
 
                 @current_state = state.to_sym
               end
@@ -24,23 +30,40 @@ module Legion
               attr_reader :current_state
 
               def set_friction(from_state:, to_state:, friction:)
-                return nil unless STATE_TYPES.include?(from_state.to_sym)
-                return nil unless STATE_TYPES.include?(to_state.to_sym)
+                unless STATE_TYPES.include?(from_state.to_sym)
+                  log.warn('action=set_friction reason=invalid_from_state')
+                  return nil
+                end
+
+                unless STATE_TYPES.include?(to_state.to_sym)
+                  log.warn('action=set_friction reason=invalid_to_state')
+                  return nil
+                end
 
                 key = :"#{from_state}_to_#{to_state}"
                 @friction_map[key] = friction.to_f.clamp(0.0, 1.0)
               end
 
               def get_friction(from_state:, to_state:)
-                return nil unless STATE_TYPES.include?(from_state.to_sym)
-                return nil unless STATE_TYPES.include?(to_state.to_sym)
+                unless STATE_TYPES.include?(from_state.to_sym)
+                  log.warn('action=get_friction reason=invalid_from_state')
+                  return nil
+                end
+
+                unless STATE_TYPES.include?(to_state.to_sym)
+                  log.warn('action=get_friction reason=invalid_to_state')
+                  return nil
+                end
 
                 key = :"#{from_state}_to_#{to_state}"
                 @friction_map.fetch(key, DEFAULT_FRICTION)
               end
 
               def attempt_transition(to_state:, force: 0.5)
-                return nil unless STATE_TYPES.include?(to_state.to_sym)
+                unless STATE_TYPES.include?(to_state.to_sym)
+                  log.warn('action=attempt_transition reason=invalid_to_state')
+                  return nil
+                end
 
                 prune_if_needed
                 friction = get_friction(from_state: @current_state, to_state: to_state) || DEFAULT_FRICTION
@@ -49,6 +72,7 @@ module Legion
                   to_state:   to_state,
                   friction:   friction
                 )
+                log.debug { "action=attempt_transition force=#{force} friction=#{friction}" }
                 transition.attempt!(force: force)
                 @current_state = to_state.to_sym if transition.completed?
                 @transitions[transition.id] = transition
@@ -56,7 +80,10 @@ module Legion
               end
 
               def force_transition(to_state:)
-                return nil unless STATE_TYPES.include?(to_state.to_sym)
+                unless STATE_TYPES.include?(to_state.to_sym)
+                  log.warn('action=force_transition reason=invalid_to_state')
+                  return nil
+                end
 
                 prune_if_needed
                 friction = get_friction(from_state: @current_state, to_state: to_state) || DEFAULT_FRICTION

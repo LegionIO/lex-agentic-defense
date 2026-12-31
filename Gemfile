@@ -4,13 +4,8 @@ source 'https://rubygems.org'
 
 gemspec
 
-# Only PrivateCore still needs a PR checkout.
-companions = File.expand_path('.ci-dependencies', __dir__)
-
-data = File.expand_path('../../legion-data', __dir__)
-privatecore = File.directory?(companions) ? File.join(companions, 'lex-privatecore') : '../../extensions/lex-privatecore'
-gem 'legion-data', path: data if !File.directory?(companions) && File.directory?(data)
-gem 'lex-privatecore', path: privatecore if File.directory?(File.expand_path(privatecore, __dir__))
+# Compile against the preview ABI instead of loading the precompiled SQLite extension.
+gem 'sqlite3', force_ruby_platform: RUBY_VERSION.start_with?('4.1.') && RUBY_PATCHLEVEL.negative?
 
 gem 'rspec', '~> 3.13'
 gem 'rubocop', '~> 1.75', require: false

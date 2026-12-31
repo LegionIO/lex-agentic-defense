@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'legion/logging'
+
 module Legion
   module Extensions
     module Agentic
@@ -7,6 +9,7 @@ module Legion
         module ImmuneResponse
           module Helpers
             class ImmuneEngine
+              include Legion::Logging::Helper
               include Constants
 
               def initialize
@@ -16,7 +19,10 @@ module Legion
               end
 
               def register_antigen(pattern:, antigen_type:, threat_level: DEFAULT_THREAT_LEVEL)
-                return nil unless ANTIGEN_TYPES.include?(antigen_type.to_sym)
+                unless ANTIGEN_TYPES.include?(antigen_type.to_sym)
+                  log.warn('action=register_antigen reason=invalid_antigen_type')
+                  return nil
+                end
 
                 prune_antigens
                 antigen = Antigen.new(
@@ -32,6 +38,7 @@ module Legion
 
                 antigen.expose!
                 antibody = find_matching_antibody(antigen)
+                log.debug { "action=encounter antigen_id=#{antigen_id} antibody_matched=#{!antibody.nil?}" }
                 response = generate_response(antigen, antibody)
                 antibody&.strengthen!
                 @responses[response.id] = response
@@ -40,7 +47,10 @@ module Legion
               end
 
               def create_antibody(antigen_type:, signature:, immunity_level: 0.3)
-                return nil unless ANTIGEN_TYPES.include?(antigen_type.to_sym)
+                unless ANTIGEN_TYPES.include?(antigen_type.to_sym)
+                  log.warn('action=create_antibody reason=invalid_antigen_type')
+                  return nil
+                end
 
                 prune_antibodies
                 antibody = Antibody.new(
