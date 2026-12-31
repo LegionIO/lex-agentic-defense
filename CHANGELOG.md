@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.17] - 2026-12-30
+
+### Changed
+- Qualify CI and security checks against published dependencies, including Privatecore 0.2.5, and remove obsolete sibling-checkout overrides from development setup.
+
 ## [0.1.16] - 2026-12-26
 
 ### Fixed

@@ -170,9 +170,11 @@ Initial values apply when an engine or record is created. Existing records use t
 gem 'lex-agentic-defense'
 ```
 
-Version 0.1.16 requires Ruby 3.4 or newer, `legion-data` 1.11.12 or newer and `lex-privatecore` 0.2.2 or newer.
+Version 0.1.17 requires Ruby 3.4 or newer, `legion-data` 1.11.12 or newer and `lex-privatecore` 0.2.2 or newer.
 
 ## Development
+
+Development and CI resolve published dependencies from RubyGems, including Privatecore text screening. No companion checkout is required.
 
 ```bash
 bundle install
